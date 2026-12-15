@@ -101,6 +101,14 @@ import Foundation
     #expect(timeout.category == "timeout")
 }
 
+@Test func processLaunchFailureLeavesSubsequentCommandsUsable() async throws {
+    await #expect(throws: POSIXError.self) {
+        _ = try await ProcessRunner.run(executable: "/nonexistent-aelab-" + UUID().uuidString, arguments: [])
+    }
+    let result = try await ProcessRunner.run(executable: "/bin/sh", arguments: ["-c", "printf ready; printf denied >&2; exit 7"])
+    #expect(result.status == 7); #expect(result.output == "ready"); #expect(result.error == "denied")
+}
+
 @Test func passwordKDFKnownVectorAndResetInvalidation() async throws {
     let result = PasswordRecord.derive("password", salt: Data("salt".utf8), iterations: 1)
     #expect(result.map { String(format: "%02x", $0) }.joined() == "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b")
@@ -135,9 +143,24 @@ import Foundation
     await #expect(throws: CancellationError.self) { _ = try await task.value }
 }
 @Test func inheritedOutputPipeDoesNotHangACompletedCommand() async throws {
-    let started = Date()
-    let result = try await ProcessRunner.run(executable: "/bin/sh", arguments: ["-c", "sleep 1 & printf complete"])
-    #expect(result.output == "complete"); #expect(Date().timeIntervalSince(started) < 0.8)
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let pidFile = directory.appendingPathComponent("child.pid")
+    defer {
+        if let text = try? String(contentsOf: pidFile, encoding: .utf8), let pid = Int32(text) {
+            _ = kill(pid, SIGKILL)
+        }
+        try? FileManager.default.removeItem(at: directory)
+    }
+    // The child holds both pipes open far longer than the allowed return time.
+    // Leave room for shared CI runners instead of racing a one-second sleep.
+    let started = ContinuousClock.now
+    let result = try await ProcessRunner.run(executable: "/bin/sh", arguments: ["-c", "sleep 30 & printf '%s' \"$!\" > \(quote(pidFile.path)); printf complete"])
+    #expect(result.status == 0)
+    #expect(result.output == "complete")
+    #expect(started.duration(to: .now) < .seconds(5))
+    let pid = try #require(Int32(String(contentsOf: pidFile, encoding: .utf8)))
+    #expect(kill(pid, 0) == 0, "The command must return while the child still holds its pipes open")
 }
 
 
@@ -205,13 +228,25 @@ import Darwin
 }
 
 @Test func localPTYUsesRealTerminalAndCleansUp() async throws {
-    let terminal = try TerminalPTY(host: Host(name: "local", transport: .local), script: "test -t 0 && test -t 1 && printf 'LOCAL_TTY_OK\\n'; /usr/bin/id -u", execution: HostExecution())
-    defer { terminal.closeSession() }
+    // Keep the slave open until its output has been consumed. A short-lived
+    // shell can close the macOS PTY before the reader is scheduled.
+    let terminal = try TerminalPTY(host: Host(name: "local", transport: .local), script: "test -t 0 && test -t 1 && printf 'LOCAL_TTY_OK\\n'; /usr/bin/id -u; IFS= read -r acknowledgement", execution: HostExecution())
+    let watchdog = Task {
+        try await Task.sleep(for: .seconds(10))
+        terminal.closeSession()
+    }
+    defer { watchdog.cancel(); terminal.closeSession() }
     try terminal.resize(cols: 90, rows: 30)
     var output = Data()
-    while let bytes = await terminal.readChunk() { output.append(bytes) }
+    while let bytes = await terminal.readChunk() {
+        output.append(bytes)
+        let text = String(decoding: output, as: UTF8.self)
+        if text.contains("LOCAL_TTY_OK\r\n"), text.contains("\(getuid())\r\n") { break }
+    }
     let text = String(decoding: output, as: UTF8.self)
-    #expect(text.contains("LOCAL_TTY_OK\r\n")); #expect(text.contains(String(getuid())))
+    #expect(text.contains("LOCAL_TTY_OK\r\n")); #expect(text.contains("\(getuid())\r\n"))
+    try terminal.input(Data("done\n".utf8))
+    while await terminal.readChunk() != nil {}
     terminal.closeSession()
     #expect(await terminal.readChunk() == nil)
 }

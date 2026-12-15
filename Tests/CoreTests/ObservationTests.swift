@@ -36,7 +36,7 @@ import Testing
         #expect(observation.platform == "linux")
         #expect(observation.systemd?.status == 0)
         #expect(observation.launchd == nil)
-        #expect(observation.tmux?.status == 1)
+        #expect(observation.tmux?.status == 1, "tmux probe: \(observation.tmux?.error ?? "missing")")
         #expect(!String(decoding: try jsonEncoder.encode(observation), as: UTF8.self).contains("\"tools\""))
         #expect(observation.curated.count == 6)
         #expect(observation.discovered.map(\.target) == ["example.service", "fixture-container"])

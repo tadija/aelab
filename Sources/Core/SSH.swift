@@ -1,4 +1,5 @@
 import Foundation
+import CProcessSupport
 #if os(Linux)
 import Glibc
 #else
@@ -28,16 +29,52 @@ private final class Capture: @unchecked Sendable {
     func add(_ bytes: Data) { lock.lock(); defer { lock.unlock() }; let remaining = max(0, 1_048_576 - data.count); data.append(bytes.prefix(remaining)); if bytes.count > remaining { truncated = true } }
 }
 private final class ProcessControl: @unchecked Sendable {
-    let process: Process
     private let lock = NSLock()
+    private var pid: pid_t?
+    private var status: Int32?
     private var cancelled = false
     private var finished = false
-    init(_ process: Process) { self.process = process }
-    func start() throws {
+    func start(executable: String, arguments: [String], input: Int32, output: Int32, error: Int32) throws {
+        let argv = ([executable] + arguments).map { strdup($0) } + [nil]
+        let envp = ProcessInfo.processInfo.environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+        defer { (argv + envp).forEach { free($0) } }
+        guard !argv.dropLast().contains(nil), !envp.dropLast().contains(nil),
+              !([executable] + arguments).contains(where: { $0.utf8.contains(0) }) else { throw AEError("Invalid process arguments or allocation failure") }
         lock.lock(); defer { lock.unlock() }
-        if cancelled { throw CancellationError() }; try process.run()
+        if cancelled { throw CancellationError() }
+        var child: pid_t = 0
+        let result = aelab_spawn(executable, argv, envp, input, output, error, &child)
+        guard result == 0 else { throw POSIXError(POSIXErrorCode(rawValue: result) ?? .EIO) }
+        pid = child
     }
-    func cancel() { lock.lock(); defer { lock.unlock() }; cancelled = true; if process.isRunning { process.terminate() } }
+    func running() throws -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard let pid, status == nil else { return false }
+        var exitStatus: Int32 = 0
+        let result = aelab_wait(pid, 0, &exitStatus)
+        if result == 0 { return true }
+        guard result == pid else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .ECHILD) }
+        status = exitStatus
+        return false
+    }
+    func terminate(force: Bool = false) {
+        lock.lock(); defer { lock.unlock() }
+        if let pid, status == nil { _ = kill(pid, force ? SIGKILL : SIGTERM) }
+    }
+    func waitUntilExit() throws -> Int32 {
+        lock.lock(); defer { lock.unlock() }
+        if let status { return status }
+        guard let pid else { throw AEError("Process was not started") }
+        var exitStatus: Int32 = 0
+        guard aelab_wait(pid, 1, &exitStatus) == pid else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .ECHILD) }
+        status = exitStatus
+        return exitStatus
+    }
+    func cancel() {
+        lock.lock(); defer { lock.unlock() }
+        cancelled = true
+        if let pid, status == nil { _ = kill(pid, SIGTERM) }
+    }
     func finish() { lock.lock(); finished = true; lock.unlock() }
     var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
     var isFinished: Bool { lock.lock(); defer { lock.unlock() }; return finished }
@@ -46,18 +83,24 @@ private final class ProcessControl: @unchecked Sendable {
 public enum ProcessRunner {
     public static func run(executable: String, arguments: [String], timeout: TimeInterval = 15, inputFile: URL? = nil) async throws -> CommandResult {
         try Task.checkCancellation()
-        let process = Process(); let out = Pipe(); let err = Pipe(); let stdout = Capture(); let stderr = Capture()
-        process.executableURL = URL(fileURLWithPath: executable); process.arguments = arguments
-        let control = ProcessControl(process)
-        let input = try inputFile.map { try FileHandle(forReadingFrom: $0) }
-        defer { try? input?.close() }
-        process.standardInput = input ?? FileHandle.nullDevice; process.standardOutput = out; process.standardError = err
+        let out = Pipe(); let err = Pipe(); let stdout = Capture(); let stderr = Capture()
+        let control = ProcessControl()
+        let input = try FileHandle(forReadingFrom: inputFile ?? URL(fileURLWithPath: "/dev/null"))
+        defer {
+            try? input.close()
+            for pipe in [out, err] { try? pipe.fileHandleForReading.close(); try? pipe.fileHandleForWriting.close() }
+        }
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 DispatchQueue.global().async {
+                    let readers = DispatchGroup()
                     do {
-                        try control.start()
-                        let readers = DispatchGroup()
+                        // Reap the direct child ourselves. Linux Foundation Process tracks an
+                        // inherited notification socket and can wait for grandchildren to exit.
+                        try control.start(executable: executable, arguments: arguments,
+                                          input: input.fileDescriptor,
+                                          output: out.fileHandleForWriting.fileDescriptor, error: err.fileHandleForWriting.fileDescriptor)
+                        try? out.fileHandleForWriting.close(); try? err.fileHandleForWriting.close()
                         for (pipe, capture) in [(out, stdout), (err, stderr)] {
                             readers.enter(); DispatchQueue.global().async {
                                 let fd = pipe.fileHandleForReading.fileDescriptor
@@ -73,16 +116,16 @@ public enum ProcessRunner {
                                 readers.leave()
                             }
                         }
-                        let deadline = Date().addingTimeInterval(timeout)
+                        let deadline = ProcessInfo.processInfo.systemUptime + timeout
                         var timedOut = false
-                        while process.isRunning {
-                            if control.isCancelled || Date() >= deadline { timedOut = !control.isCancelled; process.terminate(); break }; Thread.sleep(forTimeInterval: 0.025)
+                        while try control.running() {
+                            if control.isCancelled || ProcessInfo.processInfo.systemUptime >= deadline { timedOut = !control.isCancelled; control.terminate(); break }; Thread.sleep(forTimeInterval: 0.025)
                         }
-                        if timedOut || control.isCancelled { Thread.sleep(forTimeInterval: 0.1); if process.isRunning { _ = kill(process.processIdentifier, SIGKILL) } }
-                        process.waitUntilExit(); control.finish(); readers.wait()
+                        if timedOut || control.isCancelled { Thread.sleep(forTimeInterval: 0.1); if try control.running() { control.terminate(force: true) } }
+                        let status = try control.waitUntilExit(); control.finish(); readers.wait()
                         if control.isCancelled { continuation.resume(throwing: CancellationError()); return }
-                        continuation.resume(returning: CommandResult(status: timedOut ? 124 : process.terminationStatus, output: String(decoding: stdout.data, as: UTF8.self), error: String(decoding: stderr.data, as: UTF8.self), truncated: stdout.truncated || stderr.truncated))
-                    } catch { continuation.resume(throwing: error) }
+                        continuation.resume(returning: CommandResult(status: timedOut ? 124 : status, output: String(decoding: stdout.data, as: UTF8.self), error: String(decoding: stderr.data, as: UTF8.self), truncated: stdout.truncated || stderr.truncated))
+                    } catch { control.finish(); readers.wait(); continuation.resume(throwing: error) }
                 }
             }
         } onCancel: { control.cancel() }

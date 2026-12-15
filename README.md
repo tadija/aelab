@@ -35,11 +35,26 @@ A single [Swift](https://www.swift.org/) executable provides the CLI, [Hummingbi
   </tr>
 </table>
 
-## Build and run
+## Install and run
 
-Bring Swift, Node, Python and Git. Runs on macOS and Linux. SSH hosts need SSH access; persistent sessions need tmux on the selected host.
+Install with [Homebrew](https://brew.sh) on macOS or Linux:
 
-### Clone, start, explore
+```sh
+brew install tadija/tap/aelab
+aelab server
+```
+
+Set your admin password in the terminal on first start.
+Open <http://localhost:2108> and sign in. Stop with Ctrl+C, or use
+`aelab server --service` to run in the background.
+Update with `brew update && brew upgrade aelab`, then restart aelab.
+
+Precompiled packages need no build tools. See [installation](Docs/Installation.md)
+for supported platforms, native downloads, runtime requirements and service setup.
+
+## Build from source
+
+Bring Swift 6.4, Node 26+, Python 3 and Git:
 
 ```sh
 git clone https://github.com/tadija/aelab.git
@@ -47,85 +62,9 @@ cd aelab
 ./.ae server
 ```
 
-First start builds everything, adds localhost and asks you to set an admin password. Open <http://localhost:2108> and sign in. Your lab starts here: add a host, a project, or open a shell with **+**.
-
-Stop with Ctrl+C. Run `./.ae server` again to rebuild and start with your setup intact. Release is the default; `--configuration debug` adds debug builds and frontend sourcemaps. Use `--home PATH` and `--port PORT` to make yourself at home.
-
-### Install once, launch from anywhere
-
-```sh
-./.ae install
-export PATH="$HOME/.local/bin:$PATH"
-aelab server
-```
-
-`install` copies the `aelab` executable and dashboard. It starts nothing. Add the PATH line to your shell configuration to keep it.
-
-Repeat runs reuse Swift's incremental build cache, installed frontend dependencies and unchanged frontend output. Dependency manifests/toolchain changes reinstall npm packages; frontend source, mode or environment changes rebuild the dashboard. Identical installations reuse the current release. Installations prune obsolete releases, keeping current, one fallback and releases with open files (including running services). Run `aelab cleanup` to clean an existing installation; add `--prefix PATH` for a custom prefix. Cleanup conservatively skips removal when `lsof` is unavailable.
-
-For a fresh rebuild, use `./.ae install --clean` (also available on `server` and `daemon`). It clears Swift build products and forces frontend dependency installation/build where applicable; configuration, credentials and installed runtime files stay intact.
-
-Installed aelab needs no checkout or build tools; Linux still needs the Swift runtime libraries. Stop a checkout-run server before starting the installed one: they share the same runtime home by default.
-
-### Run in the background, always on
-
-```sh
-aelab server --service
-# or, directly from the checkout:
-./.ae server --service
-```
-
-This sets up and starts a user service: systemd on Linux, launchd on macOS. First-time password entry happens in your terminal before the service starts. Rerunning the command updates its settings and restarts it. No sudo, no custom supervisor. See [service management and logs](Docs/Installation.md#background-services).
-
-The two launch commands work the same way from `.ae` and the installed CLI:
-
-| Command | Foreground | Background |
-| --- | --- | --- |
-| Dashboard server | `aelab server` | `aelab server --service` |
-| Optional host daemon | `aelab daemon --endpoint https://HOST:1984` | `aelab daemon --endpoint https://HOST:1984 --service` |
-
-Daemon setup needs OpenSSL; its first start requires `--endpoint`. Later starts reuse its saved credentials. `./.ae daemon` builds only native executables, so daemon-only hosts need no Node. See [pairing and daemon hosts](Docs/Daemon.md).
-
-### Keep it fresh
-
-Stop the foreground process or [its service](Docs/Installation.md#background-services), then return to your checkout:
-
-```sh
-cd aelab # wherever you cloned it
-git pull
-./.ae server
-```
-
-For an installed copy, replace the last line with:
-
-```sh
-./.ae install
-aelab server # add --service to restart the background service
-```
-
-Use `daemon` instead of `server` on daemon hosts, and repeat your custom prefix, home, port and environment settings when applicable. Credentials and configuration stay put. `install` never starts or restarts either process.
-
-### Manual build and run
-
-```sh
-python3 Scripts/generate-api.py
-swift build -c release
-npm ci --prefix Frontend
-npm run build --prefix Frontend
-.build/release/aelab server
-```
-
-Hosting under `/aelab/`? Set `AELAB_BASE_PATH=/aelab`; see [URL prefixes](Docs/Installation.md#url-prefix).
-
-### Where files live
-
-Runtime data stays outside the checkout and survives rebuilds and reinstalls.
-
-| Purpose | Default root | Override / notes |
-| --- | --- | --- |
-| Command | `~/.local/bin/aelab` | Add its directory to your shell's PATH; `install --prefix PATH` uses `PATH/bin/aelab` |
-| Installed releases and dashboard | `~/.local/share/aelab` | Absolute `$XDG_DATA_HOME` uses `$XDG_DATA_HOME/aelab`; `--prefix PATH` uses `PATH/share/aelab` |
-| Runtime data | `~/.aelab` | Configuration, credentials, state, daemon data, terminal uploads and service logs. `$AELAB_HOME` or `--home PATH` changes the runtime home |
+Use `./.ae install` to install the command and dashboard. See
+[source installation](Docs/Installation.md#build-from-source) for build options,
+custom paths and updates.
 
 ## CLI
 
@@ -156,6 +95,7 @@ See [Verification](Docs/Verification.md) for HTTP, installation and SSH/browser 
 ## Documentation
 
 - [Installation and configuration](Docs/Installation.md)
+- [Release packaging and Homebrew integration](Docs/Release.md)
 - [Configuration example](Docs/Config/aelab.example.json)
 - [Daemon hosts](Docs/Daemon.md)
 - [Specification and roadmap](Docs/Specification.md)

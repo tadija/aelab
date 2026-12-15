@@ -20,3 +20,6 @@ Docs/Packaging/server.env
 .env
 
 /BUILD
+
+# Native release archives
+/dist/

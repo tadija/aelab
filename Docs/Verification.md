@@ -38,6 +38,7 @@ python3 -m unittest discover -s Scripts/tests -p 'test_launcher.py'
 | API contract checks | HTTP route coverage, schema references, required path parameters, unique operations, sorted output and synchronized embedding |
 | `python3 -m unittest discover -s Scripts/tests -p 'test_launcher.py'
 python3 -m unittest discover -s Scripts/tests -p 'test_cli.py'` | Wrapper service/build/clean flags, warm-cache reuse, source/lock/mode/environment invalidation, output integrity, failed-step retries, relative paths and pairing delegation |
+| `python3 Scripts/tests/package-smoke.py EXTRACTED_PACKAGE` | Release identity, isolated interactive first run, packaged template/dashboard/assets, login, restart preservation and foreground shutdown without checkout/build tools |
 | `git diff --check` | Whitespace |
 
 The HTTP/browser scripts use debug binaries built by `swift test`. SSH/browser checks require OpenSSH, tmux and Chromium; set `AELAB_TEST_BROWSER` to a Chromium executable when needed. Automated browser coverage uses Chromium on macOS. User-service tests cover generated systemd/launchd definitions, literal paths/environment, owned-definition updates, collision refusal and recorded manager activation/restart/failure without changing real services. Linux systemd and macOS launchd lifecycle acceptance on a real user manager remains manual.

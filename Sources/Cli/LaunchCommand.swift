@@ -43,12 +43,24 @@ struct LaunchOptions {
 }
 
 enum LaunchCommand {
-    /// Installed services follow current/bin across release activation rather than pinning a UUID release.
+    /// Services follow the installer’s current link or Homebrew’s opt link across upgrades.
     static func binary(_ name: String, cli: URL = RuntimePaths.executable) -> URL {
         let directory = cli.deletingLastPathComponent()
         let release = directory.deletingLastPathComponent()
         if release.deletingLastPathComponent().lastPathComponent == "releases" {
             return release.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("current/bin/" + name)
+        }
+        // Homebrew installs bin/public/config together under libexec. Only use opt
+        // when it points at this keg; an unrelated opt link must not redirect us.
+        let version = release.deletingLastPathComponent()
+        let formula = version.deletingLastPathComponent()
+        let cellar = formula.deletingLastPathComponent()
+        if directory.lastPathComponent == "bin", release.lastPathComponent == "libexec",
+           formula.lastPathComponent == "aelab", cellar.lastPathComponent == "Cellar" {
+            let stable = cellar.deletingLastPathComponent().appendingPathComponent("opt/aelab/libexec/bin/" + name)
+            if stable.resolvingSymlinksInPath().path == directory.appendingPathComponent(name).resolvingSymlinksInPath().path {
+                return stable
+            }
         }
         return directory.appendingPathComponent(name)
     }

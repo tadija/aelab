@@ -1,14 +1,136 @@
 # Installation and configuration
 
-## Start and install
+## Homebrew
 
-`./.ae server` builds and starts aelab at <http://localhost:2108>, using `~/.aelab` by default. First run adds localhost and asks for an administrator password. Options: `--configuration debug|release`, `--home PATH`, `--port PORT`. Stop with Ctrl+C before pulling updates and running again. Existing configuration and credentials are preserved. Manual build commands are in [README](../README.md).
+```sh
+brew install tadija/tap/aelab
+aelab server
+```
 
-`./.ae install` installs one `aelab` executable and the dashboard. Both macOS and Linux use `~/.local/bin` and `$XDG_DATA_HOME/aelab`, defaulting to `~/.local/share/aelab`. Only absolute XDG paths are honored. `--prefix PATH` overrides these with `PATH/bin` and `PATH/share/aelab`. Add the command directory to PATH, then use `aelab server`. Installed operation needs no checkout or build tools; updates require rebuilding and reinstalling. Installation always uses release builds and never edits shell files, enables services or elevates privileges.
+First start adds localhost and asks for an administrator password in your terminal.
+Open <http://localhost:2108> and sign in. Stop with Ctrl+C. Use `--home PATH` and
+`--port PORT` to choose a runtime home and port. Add `--service` to run in the
+background; see [service management](#background-services).
+
+### Platforms and runtime requirements
+
+Precompiled packages include the executable and dashboard. No checkout, Swift,
+Node or Python is required.
+
+| Platform | Architectures | Runtime requirements |
+| --- | --- | --- |
+| macOS | ARM64, x86-64 | Sonoma (14) or newer; bundled Swift compatibility libraries |
+| Linux | ARM64, x86-64 | Ubuntu 24.04 or compatible glibc 2.39+ system; libcurl, libstdc++ and CA certificates |
+
+Install Linux runtime libraries with your distribution's package manager, for example:
+
+```sh
+sudo apt-get install libcurl4t64 libstdc++6 ca-certificates
+```
+
+SSH hosts need system OpenSSH. Persistent sessions need tmux on the selected host;
+daemon setup needs system OpenSSL. Git enables project branch discovery.
+
+## Native archives
+
+Download the matching platform archive from [releases](https://github.com/tadija/aelab/releases)
+and verify it against the published `SHA256SUMS`. Extract it with `bin`, `public`
+and `config` together, keeping any compatibility libraries beside the executable.
+Run `bin/aelab server` from any directory. The same platform/runtime requirements
+apply. See [release packaging](Release.md) for archive contents and verification.
+
+## Build from source
+
+Bring Swift 6.4, Node 26+, Python 3 and Git:
+
+```sh
+git clone https://github.com/tadija/aelab.git
+cd aelab
+./.ae server
+```
+
+`./.ae server` builds and starts aelab at <http://localhost:2108>, using `~/.aelab` by default. First run adds localhost and asks for an administrator password. Options: `--configuration debug|release`, `--home PATH`, `--port PORT`. Stop with Ctrl+C before pulling updates and running again. Existing configuration and credentials are preserved. Release is the default; `--configuration debug` adds debug builds and frontend sourcemaps.
+
+`./.ae install` installs one `aelab` executable and the dashboard. Both macOS and Linux use `~/.local/bin` and `$XDG_DATA_HOME/aelab`, defaulting to `~/.local/share/aelab`. Only absolute XDG paths are honored. `--prefix PATH` overrides these with `PATH/bin` and `PATH/share/aelab`. Add the command directory to PATH, then use `aelab server`. Source-installed operation needs no checkout or build tools. Linux source builds still need the Swift runtime libraries. Updates require rebuilding and reinstalling. Installation always uses release builds and never edits shell files, enables services or elevates privileges.
 
 Builds are incremental by default. Frontend dependency and output caches live under `Frontend/node_modules/.cache/aelab`; unchanged assets are checked before reuse, and matching installations keep their active release. Changing dependency inputs or the Node/npm toolchain reinstalls dependencies; changing frontend inputs, build mode or Vite environment rebuilds assets. Generated API source keeps its timestamp when unchanged so Swift can reuse its build cache.
 
 Use `./.ae install --clean`, `./.ae server --clean` or `./.ae daemon --clean` to clear Swift build products and rebuild. Server/install also force `npm ci` and the frontend build. Swift dependency downloads and npm's package cache remain reusable; runtime homes, credentials and installed releases are preserved.
+
+Install the built command and dashboard, then launch from anywhere:
+
+```sh
+./.ae install
+export PATH="$HOME/.local/bin:$PATH"
+aelab server
+```
+
+Add the PATH line to your shell configuration. Stop a checkout-run server before
+starting the installed one: they share the same runtime home by default.
+Identical installations reuse the current release. Obsolete releases are pruned,
+keeping current, one fallback and releases with open files. Run `aelab cleanup`
+to clean an existing source installation; add `--prefix PATH` for a custom prefix.
+Cleanup conservatively skips removal when `lsof` is unavailable and never manages
+Homebrew kegs.
+
+`./.ae daemon` builds only native executables, so daemon-only source installations
+need no Node. Its first start requires `--endpoint https://HOST:1984`; later starts
+reuse saved credentials. See [daemon setup and pairing](Daemon.md).
+
+### Manual build and run
+
+```sh
+python3 Scripts/generate-api.py
+swift build -c release
+npm ci --prefix Frontend
+npm run build --prefix Frontend
+.build/release/aelab server
+```
+
+Hosting under `/aelab/`? Set `AELAB_BASE_PATH=/aelab`; see [URL prefixes](#url-prefix).
+
+## Updates
+
+For a Homebrew installation, stop the foreground process or
+[its service](#background-services), then upgrade and restart:
+
+```sh
+brew update
+brew upgrade aelab
+aelab server # add --service to restart the background service
+```
+
+Homebrew manages the executable and dashboard. Configuration and credentials stay
+in your runtime home. Background services follow Homebrew's stable `opt` path;
+rerun `aelab server --service` after upgrading to restart with the new version.
+
+For a source installation, stop the process or service, then return to your checkout:
+
+```sh
+cd aelab # wherever you cloned it
+git pull
+./.ae server
+```
+
+For a source-installed copy, replace the last line with:
+
+```sh
+./.ae install
+aelab server # add --service to restart the background service
+```
+
+Use `daemon` instead of `server` on daemon hosts, and repeat your custom prefix, home, port and environment settings when applicable. Credentials and configuration stay put. `install` never starts or restarts either process.
+
+## Where files live
+
+Runtime data stays outside the installation and survives upgrades, rebuilds and reinstalls.
+
+| Purpose | Default root | Override / notes |
+| --- | --- | --- |
+| Homebrew command and dashboard | `$(brew --prefix)/opt/aelab/libexec` | Homebrew links `aelab` into its `bin`; use `brew upgrade aelab` to update |
+| Source-installed command | `~/.local/bin/aelab` | Add its directory to your shell's PATH; `install --prefix PATH` uses `PATH/bin/aelab` |
+| Source-installed releases and dashboard | `~/.local/share/aelab` | Absolute `$XDG_DATA_HOME` uses `$XDG_DATA_HOME/aelab`; `--prefix PATH` uses `PATH/share/aelab` |
+| Runtime data | `~/.aelab` | Configuration, credentials, state, daemon data, terminal uploads and service logs. `$AELAB_HOME` or `--home PATH` changes the runtime home |
 
 ## Background services
 
@@ -111,7 +233,7 @@ Completed files remain available across tab closure, pinning, tmux and server re
 
 `aelab --version` prints the release and a short commit ID, such as `0.2.1 (abc123d)`. Use `--build` for the full commit hash. Both flags also work with `./.ae` without building. The dashboard footer shows the server's release and build; hover for the full hash.
 
-To prepare a release, edit root `VERSION`, rebuild/install, and tag it as `vX.Y.Z`. Builds embed VERSION and the checkout's Git HEAD, including direct `swift build` builds. Installed programs never need Git or the checkout. Configuration-schema and daemon-protocol versions are separate.
+To prepare a release, edit root `VERSION`, rebuild/install, and tag it as `X.Y.Z` without a `v` prefix; see [release maintenance](Release.md). Builds embed VERSION and the checkout's Git HEAD, including direct `swift build` builds. Installed programs never need Git or the checkout. Configuration-schema and daemon-protocol versions are separate.
 
 For source archives without Git metadata, provide an optional `BUILD` file containing the full commit hash. This file is ignored by Git. Without either source, the build ID is `unknown`. Docker builds accept the hash explicitly:
 

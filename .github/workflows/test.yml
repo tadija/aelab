@@ -1,0 +1,50 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26
+          - os: ubuntu-24.04
+            container: swift:6.4-noble
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+      - uses: swift-actions/setup-swift@7e293214cba9e9225c93ce3267f17f6efdb656a8 # Swiftly-based setup
+        if: runner.os == 'macOS'
+        with:
+          swift-version: '6.4'
+      - name: Prepare test tools
+        run: |
+          swift --version
+          if [ "$RUNNER_OS" = Linux ]; then
+            apt-get update -qq
+            apt-get install -y --no-install-recommends python3
+          fi
+      - name: Check and test dashboard
+        run: |
+          npm ci --prefix Frontend
+          npm run check --prefix Frontend
+          npm test --prefix Frontend
+      - name: Test Swift and CLI
+        run: |
+          swift test
+          python3 Scripts/generate-api.py --check
+          python3 -m unittest discover -s Scripts/tests -p 'test_*.py'
