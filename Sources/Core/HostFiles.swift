@@ -2,15 +2,18 @@ import Foundation
 
 /// Explicit home-relative paths; other shell substitutions and working-directory-relative paths stay literal/invalid.
 public enum HostPath {
+    static func isHomeRelative(_ value: String) -> Bool {
+        value == "~" || value.hasPrefix("~/")
+    }
     public static func validate(_ value: String) throws {
-        if value == "~" || value.hasPrefix("~/") {
+        if isHomeRelative(value) {
             let suffix = String(value.dropFirst(value == "~" ? 1 : 2))
             guard !suffix.split(separator: "/").contains(".."), !value.contains("\0"), !value.contains("\n"), value.utf8.count <= 4096 else { throw AEError("Invalid home-relative host path") }
         } else { try absolutePath(value) }
     }
     public static func resolve(_ value: String, home: String) throws -> String {
         try validate(value)
-        guard value == "~" || value.hasPrefix("~/") else { return value }
+        guard isHomeRelative(value) else { return value }
         try absolutePath(home)
         let result = value == "~" ? home : (home == "/" ? "" : home) + "/" + value.dropFirst(2)
         try absolutePath(result); return result

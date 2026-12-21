@@ -55,6 +55,24 @@ extension ServiceCommands {
     public static func validateLaunchdTarget(_ target: String) throws {
         guard target.utf8.count <= 512, target.range(of: "^(system|(?:user|gui)/[0-9]+)/[A-Za-z0-9_][A-Za-z0-9_.:-]*$", options: .regularExpression) != nil else { throw AEError("Use a full launchd service target: system/label, user/UID/label or gui/UID/label") }
     }
+    static func resolveLaunchdPaths(_ service: Service, operation: String, home: @Sendable () async throws -> String) async throws -> Service {
+        guard service.provider == .launchd else { return service }
+        var resolved = service
+        switch operation {
+        case "logs":
+            if let files = resolved.logFiles, files.contains(where: HostPath.isHomeRelative) {
+                let directory = try await home()
+                resolved.logFiles = try files.map { try HostPath.resolve($0, home: directory) }
+            }
+        case "start", "stop", "restart":
+            if let plist = resolved.plist, HostPath.isHomeRelative(plist) {
+                resolved.plist = try HostPath.resolve(plist, home: try await home())
+            }
+        default:
+            break
+        }
+        return resolved
+    }
     public static func script(_ service: Service, operation: String, dockerContext: String? = nil) throws -> String {
         let args = try arguments(service, operation: operation, dockerContext: dockerContext)
         guard service.provider == .launchd, !["status", "logs"].contains(operation), let plist = service.plist else { return command(args) }
@@ -100,14 +118,8 @@ extension Operations {
     func runService(_ host: Host, service definition: Service, operation: String, platform: String) async throws -> CommandResult {
         if definition.provider == .launchd && platform != "macos" { throw AEError("launchd services require a macOS host") }
         if definition.provider == .systemd && !["linux", "wsl"].contains(platform) { throw AEError("systemd services require Linux; use launchd on macOS") }
-        var service = definition
-        if service.provider == .launchd {
-            let paths = ([service.plist].compactMap { $0 } + (service.logFiles ?? []))
-            if paths.contains(where: { $0.hasPrefix("~/") }) {
-                let home = try await HostFiles(execution: execution).home(host)
-                if let plist = service.plist { service.plist = try HostPath.resolve(plist, home: home) }
-                if let files = service.logFiles { service.logFiles = try files.map { try HostPath.resolve($0, home: home) } }
-            }
+        let service = try await ServiceCommands.resolveLaunchdPaths(definition, operation: operation) {
+            try await HostFiles(execution: execution).home(host)
         }
         let script = try ServiceCommands.script(service, operation: operation, dockerContext: host.dockerContext)
         return try await execution.execute(host, script: script, timeout: ["status", "logs"].contains(operation) ? 15 : 60)

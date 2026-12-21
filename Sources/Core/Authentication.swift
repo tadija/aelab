@@ -24,8 +24,8 @@ public struct PasswordRecord: Codable, Sendable {
 }
 public func randomBytes(_ count: Int) -> Data { var rng = SystemRandomNumberGenerator(); return Data((0..<count).map { _ in UInt8.random(in: 0...255, using: &rng) }) }
 public func constantTimeEqual(_ lhs: Data, _ rhs: Data) -> Bool {
-    guard lhs.count == rhs.count else { return false }; var diff: UInt8 = 0
-    for i in lhs.indices { diff |= lhs[i] ^ rhs[i] }; return diff == 0
+    guard lhs.count == rhs.count else { return false }
+    return zip(lhs, rhs).reduce(UInt8(0)) { $0 | ($1.0 ^ $1.1) } == 0
 }
 public struct LoginSession: Codable, Sendable { public let token: String; public let csrf: String; public var expires: Date; public let owner: String }
 public actor Authentication {

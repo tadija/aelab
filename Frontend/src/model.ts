@@ -23,8 +23,12 @@ export function terminalTabTitle(launch: Pick<Launch, 'tool' | 'project' | 'sess
   return `${terminalName(launch, host, tools, cwd)}.${host.name}`;
 }
 
+// Malformed escapes stay literal so a mistyped URL cannot prevent the dashboard from rendering.
+function decodeSegment(segment: string): string {
+  try { return decodeURIComponent(segment); } catch { return segment; }
+}
 export function route(path: string): { host?: string; terminal: boolean; project?: string; tool?: string; session?: string; service?: string; pinned?: string; window?: string } {
-  const p = relativePath(path).split('/').filter(Boolean).map(decodeURIComponent);
+  const p = relativePath(path).split('/').filter(Boolean).map(decodeSegment);
   return { host: p[0] === 'hosts' ? p[1] : undefined, terminal: p[2] === 'tty' || p[2] === 'tools' || p[2] === 'projects', project: p[2] === 'projects' ? p[3] : undefined, tool: p[2] === 'tools' ? p[3] : undefined, session: p[3] === 'tmux' ? p[4] : undefined, pinned: p[3] === 'pinned' ? p[4] : undefined, service: p[2] === 'services' ? p[3] : undefined, window: p[5] };
 }
 export function shouldCopy(key: string, ctrl: boolean, meta: boolean, shift: boolean, selection: boolean): boolean {

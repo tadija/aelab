@@ -466,3 +466,20 @@ import Darwin
     #expect(throws: (any Error).self) { _ = try TerminalLaunch(host: "local", tool: "plain", alt: true).resolve(config) }
     #expect(throws: (any Error).self) { _ = try TerminalLaunch(host: "local", alt: true).resolve(config) }
 }
+
+@Test func constantTimeEqualHandlesDataSlicesWithDifferentStartIndices() {
+    let base = Data([0, 1, 2, 3, 4])
+    let shifted = Data([9, 8, 1, 2, 3, 7])
+    let slice = base[1..<4]
+    let shiftedSlice = shifted[2..<5]
+    let plain = Data([1, 2, 3])
+    #expect(slice.startIndex != plain.startIndex)
+    #expect(slice.startIndex != shiftedSlice.startIndex)
+    #expect(constantTimeEqual(slice, plain))
+    #expect(constantTimeEqual(plain, slice))
+    #expect(constantTimeEqual(slice, shiftedSlice))
+    #expect(!constantTimeEqual(slice, Data([1, 2, 4])))
+    #expect(!constantTimeEqual(slice, shifted[1..<4]))
+    #expect(!constantTimeEqual(slice, Data([1, 2])))
+    #expect(constantTimeEqual(base[5..<5], Data()))
+}

@@ -59,10 +59,7 @@ public enum ServerRuntime {
         HostsAPI(store: store, auth: auth, origin: origin, operations: operations, terminals: terminals).register(on: router)
         // Serve external compiled assets, with SPA routing for meaningful host/project/terminal URLs.
         let staticHandler: @Sendable (Request, BasicRequestContext) async throws -> Response = { request, _ in
-            var path = request.uri.path.removingPercentEncoding ?? request.uri.path
-            guard !path.split(separator: "/").contains(where: { $0 == "." || $0 == ".." }), !path.contains("\0"), !path.hasPrefix("/api/"), !path.hasPrefix("/ws/") else { return Response(status: .notFound) }
-            if path == "/" || path.hasPrefix("/hosts/") || !path.split(separator: "/").last!.contains(".") { path = "/index.html" }
-            guard var data = assets.data(for: path) else { return Response(status: .notFound) }
+            guard let path = DashboardAssets.assetPath(for: request.uri.path), var data = assets.data(for: path) else { return Response(status: .notFound) }
             if path == "/index.html" {
                 data = Data(String(decoding: data, as: UTF8.self).replacingOccurrences(of: "<base href=\"/\">", with: "<base href=\"" + base.root + "\">").utf8)
             }

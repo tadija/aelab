@@ -14,9 +14,7 @@ npm ci --prefix Frontend
 npm run build --prefix Frontend
 npm test --prefix Frontend
 python3 Scripts/generate-api.py --check
-python3 -m unittest discover -s Scripts/tests -p 'test_api_docs.py'
-python3 -m unittest discover -s Scripts/tests -p 'test_cli.py'
-python3 -m unittest discover -s Scripts/tests -p 'test_launcher.py'
+python3 -m unittest discover -s Scripts/tests -p 'test_*.py'
 ```
 
 | Check | Coverage |
@@ -36,8 +34,7 @@ python3 -m unittest discover -s Scripts/tests -p 'test_launcher.py'
 | `AELAB_TEST_BROWSER_SCRIPT=program-status-browser-smoke.mjs python3 Scripts/tests/base-path-smoke.py` | Real PTY capability replies, program progress/input requests, tab titles and pinned card badges, background status after tab close, validation, prompt/reset/exit lifetimes and pinned replay |
 | `AELAB_TEST_BROWSER_SCRIPT=pin-responsiveness-browser-smoke.mjs python3 Scripts/tests/base-path-smoke.py` | Pin/unpin/exit cross-tab updates during blocked host probes, immediate numeric launches and terminal startup without dashboard section reads |
 | API contract checks | HTTP route coverage, schema references, required path parameters, unique operations, sorted output and synchronized embedding |
-| `python3 -m unittest discover -s Scripts/tests -p 'test_launcher.py'
-python3 -m unittest discover -s Scripts/tests -p 'test_cli.py'` | Wrapper service/build/clean flags, warm-cache reuse, source/lock/mode/environment invalidation, output integrity, failed-step retries, relative paths and pairing delegation |
+| `python3 -m unittest discover -s Scripts/tests -p 'test_*.py'` | API docs; wrapper service/build/clean flags, warm-cache reuse, source/lock/mode/environment invalidation, output integrity, failed-step retries, relative paths and pairing delegation; macOS universal dylib packaging (skipped elsewhere) |
 | `python3 Scripts/tests/package-smoke.py EXTRACTED_PACKAGE` | Release identity, isolated interactive first run, packaged template/dashboard/assets, login, restart preservation and foreground shutdown without checkout/build tools |
 | `git diff --check` | Whitespace |
 

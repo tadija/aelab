@@ -18,6 +18,22 @@ import Testing
     #expect(unavailable.status == 1)
 }
 
+@Test func executableDiscoveryPreservesEmptyPATHComponents() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let executable = root.appendingPathComponent("local tool")
+    try Data("#!/bin/sh\nexit 99\n".utf8).write(to: executable)
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+    let missing = root.appendingPathComponent("missing").path
+    for path in ["", ":\(missing)", "\(missing):", "\(missing)::\(missing)"] {
+        let script = "cd \(quote(root.path)) || exit 1; PATH=\(quote(path)); " + ExecutableProbe.script("local tool")
+        let result = try await ProcessRunner.run(executable: "/bin/sh", arguments: ["-c", script])
+        #expect(result.status == 0)
+        #expect(result.output.trimmingCharacters(in: .whitespacesAndNewlines) == "./local tool")
+    }
+}
+
 
 private func tool(_ id: String, executable: String = "/bin/sh") throws -> Tool {
     try JSONDecoder().decode(Tool.self, from: JSONSerialization.data(withJSONObject: ["id":id,"name":id,"executable":executable,"arguments":["-c","printf safe"],"directory":"/tmp"]))

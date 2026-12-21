@@ -53,7 +53,10 @@ struct ProgramStatusObserver: Sendable {
             case .discard:
                 if byte == 7 { mode = .ground }
                 else if byte == 0x1b { mode = .discardEscape }
-            case .discardEscape: mode = byte == 0x5c || byte == 7 ? .ground : .discard
+            case .discardEscape:
+                // As in .oscEscape, ESC ends the string and may introduce the next sequence.
+                if byte == 0x5c { mode = .ground }
+                else { mode = .escape; feed(Data([byte])) }
             case .string: if byte == 0x1b { mode = .stringEscape }
             case .stringEscape: mode = byte == 0x5c ? .ground : .string
             }

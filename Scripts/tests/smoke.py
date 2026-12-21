@@ -70,7 +70,7 @@ def main():
             finally:
                 index.write_bytes(original); asset.write_bytes(original_asset)
             # Dotted entity names are dashboard routes, not asset filenames.
-            for path in ['/hosts/local/projects/.aelab', '/hosts/local/projects/.aelab/', '/hosts/local/projects/a..b', '/hosts/lab.example/tools/tool.sh', '/hosts/local']:
+            for path in ['/hosts/local/projects/.aelab', '/hosts/local/projects/.aelab/', '/hosts/local/projects/a..b', '/hosts/lab.example/tools/tool.sh', '/hosts/local', '//', '/%2F']:
                 status, body, headers = request(path, use_cookie=False)
                 assert status == 200 and body == original and headers['Content-Type'].startswith('text/html'), (path, status)
             assert request('/assets/missing.js', use_cookie=False)[0] == 404

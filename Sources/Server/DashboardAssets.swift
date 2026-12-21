@@ -20,5 +20,13 @@ struct DashboardAssets: Sendable {
         self.files = files
     }
 
+    static func assetPath(for requestPath: String) -> String? {
+        let path = requestPath.removingPercentEncoding ?? requestPath
+        let segments = path.split(separator: "/")
+        guard !segments.contains(where: { $0 == "." || $0 == ".." }), !path.contains("\0"), !path.hasPrefix("/api/"), !path.hasPrefix("/ws/") else { return nil }
+        if path == "/" || path.hasPrefix("/hosts/") || segments.last?.contains(".") != true { return "/index.html" }
+        return path
+    }
+
     func data(for path: String) -> Data? { files[path] }
 }

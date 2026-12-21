@@ -12,7 +12,7 @@ struct TerminalReplay {
     // Each group selects a single xterm state. Resetting any alias clears the group.
     private static let modeGroups = [[1], [9, 1000, 1002, 1003], [1006, 1016], [47, 1047, 1049]]
 
-    init(limit: Int = 262_144) { self.limit = limit }
+    init(limit: Int = 262_144) { self.limit = max(0, limit) }
 
     mutating func append(_ data: Data) {
         bytes.append(data)
@@ -22,6 +22,10 @@ struct TerminalReplay {
         // Start replay between escape sequences, even when one crosses the cut.
         while state != .ground && boundary < bytes.endIndex {
             consume(bytes[boundary])
+            boundary += 1
+        }
+        // Do not replay the trailing bytes of a character cut by the window.
+        while boundary < bytes.endIndex && bytes[boundary] & 0xC0 == 0x80 {
             boundary += 1
         }
         bytes = Data(bytes[boundary...])
@@ -44,6 +48,11 @@ struct TerminalReplay {
     }
 
     private mutating func consume(_ byte: UInt8) {
+        // CAN and SUB cancel any escape sequence or control string.
+        if byte == 24 || byte == 26 {
+            state = .ground
+            return
+        }
         switch state {
         case .ground: if byte == 27 { state = .escape }
         case .escape:
@@ -65,7 +74,7 @@ struct TerminalReplay {
                 state = .ground
             } else if byte == 27 { state = .escape }
             else if parameters.count < 128 { parameters.append(byte) }
-        case .string: if byte == 7 { state = .ground } else if byte == 27 { state = .stringEscape }
+        case .string: if byte == 7 && stringIntroducer == 93 { state = .ground } else if byte == 27 { state = .stringEscape }
         case .stringEscape: state = byte == 92 ? .ground : .string
         }
     }

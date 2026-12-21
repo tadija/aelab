@@ -62,6 +62,12 @@ it('routes pinned terminals without requesting tmux creation', () => {
  expect(url).not.toContain('persistent=1');
 });
 
+it('keeps malformed escapes literal while decoding valid route segments', () => {
+  expect(route('/hosts/%zz/')).toMatchObject({ host: '%zz', terminal: false });
+  expect(route('/hosts/a/tty/tmux/100%/')).toMatchObject({ host: 'a', terminal: true, session: '100%' });
+  expect(route('/hosts/a%20b/tty/tmux/%E0%A4/')).toMatchObject({ host: 'a b', terminal: true, session: '%E0%A4' });
+});
+
 it('preserves literal standalone YOLO working directories in terminal links', () => {
   const directory = "/srv/it's a project & more";
   const url = new URL(terminalURL({ host: 'a', tool: 't', yolo: true, directory }), 'http://localhost');

@@ -22,6 +22,13 @@ private func report(_ body: String, end: String = "\u{1b}\\") -> Data { Data(("\
     status.feed(report("state=done:msg=SGVsbG8")); #expect(status.primary?.msg == "Hello")
     status.feed(report("state=done:msg=Cg==:msg=SGVsbG8=")); #expect(status.primary?.msg == "Hello")
 }
+@Test func programStatusResumesAfterInterruptedOversizedSequence() {
+    let oversized = "\u{1b}]52;c;" + String(repeating: "x", count: 5000)
+    for next in ["\u{1b}]133;A\u{7}", "\u{1b}]7501;state=clear\u{1b}\\", "\u{1b}c"] {
+        var status = ProgramStatusObserver(); status.feed(report("state=working"))
+        status.feed(Data((oversized + next).utf8)); #expect(status.primary == nil)
+    }
+}
 @Test func programStatusLifetimesIgnoreAlternateAndSoftResets() {
     var status = ProgramStatusObserver()
     status.feed(report("state=working")); status.feed(Data("\u{1b}[?1049h\u{1b}[?1049l\u{1b}[!p".utf8))

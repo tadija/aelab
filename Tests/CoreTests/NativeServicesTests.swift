@@ -104,3 +104,58 @@ private func nativeService(_ provider: String, target: String, extra: [String: A
     }
     for operation in ["status", "logs"] { #expect(try !ServiceCommands.arguments(service, operation: operation).contains("sudo")) }
 }
+
+private actor HomeLookupCounter {
+    var count = 0
+    func next() -> String { count += 1; return "/Users/alice" }
+}
+
+@Test func launchdHomeLookupRunsOnlyWhenOperationUsesHomeRelativePaths() async throws {
+    let lookups = HomeLookupCounter()
+    let resolveHome: @Sendable () async throws -> String = { await lookups.next() }
+    let bothRelative = try nativeService("launchd", target: "gui/502/com.example.job", extra: ["plist": "~/Library/LaunchAgents/job.plist", "logFiles": ["~/Library/Logs/job.log", "/var/log/shared.log"]])
+
+    let statusService = try await ServiceCommands.resolveLaunchdPaths(bothRelative, operation: "status", home: resolveHome)
+    #expect(await lookups.count == 0)
+    #expect(statusService.plist == "~/Library/LaunchAgents/job.plist")
+    #expect(try ServiceCommands.arguments(statusService, operation: "status") == ["/bin/launchctl", "print", bothRelative.target])
+
+    _ = try await ServiceCommands.resolveLaunchdPaths(bothRelative, operation: "disable", home: resolveHome)
+    #expect(await lookups.count == 0)
+
+    let logsOnlyPlist = try nativeService("launchd", target: "gui/502/com.example.job", extra: ["plist": "~/Library/LaunchAgents/job.plist", "logFiles": ["/var/log/job.log"]])
+    _ = try await ServiceCommands.resolveLaunchdPaths(logsOnlyPlist, operation: "logs", home: resolveHome)
+    #expect(await lookups.count == 0)
+
+    let logsResolved = try await ServiceCommands.resolveLaunchdPaths(bothRelative, operation: "logs", home: resolveHome)
+    #expect(await lookups.count == 1)
+    #expect(logsResolved.plist == "~/Library/LaunchAgents/job.plist")
+    #expect(logsResolved.logFiles == ["/Users/alice/Library/Logs/job.log", "/var/log/shared.log"])
+    #expect(try ServiceCommands.arguments(logsResolved, operation: "logs") == ["/usr/bin/tail", "-n", "200", "/Users/alice/Library/Logs/job.log", "/var/log/shared.log"])
+
+    let startOnlyLogs = try nativeService("launchd", target: "gui/502/com.example.job", extra: ["plist": "/Library/LaunchAgents/job.plist", "logFiles": ["~/Library/Logs/job.log"]])
+    for operation in ["start", "stop", "restart"] {
+        _ = try await ServiceCommands.resolveLaunchdPaths(startOnlyLogs, operation: operation, home: resolveHome)
+    }
+    #expect(await lookups.count == 1)
+
+    for operation in ["start", "stop", "restart"] {
+        let before = await lookups.count
+        let resolved = try await ServiceCommands.resolveLaunchdPaths(bothRelative, operation: operation, home: resolveHome)
+        #expect(await lookups.count == before + 1)
+        #expect(resolved.plist == "/Users/alice/Library/LaunchAgents/job.plist")
+        #expect(resolved.logFiles == ["~/Library/Logs/job.log", "/var/log/shared.log"])
+        #expect(try ServiceCommands.script(resolved, operation: operation).contains("'/Users/alice/Library/LaunchAgents/job.plist'"))
+    }
+
+    let bareHomeLog = try nativeService("launchd", target: "gui/502/com.example.job", extra: ["logFiles": ["~"]])
+    let beforeBare = await lookups.count
+    let resolvedBare = try await ServiceCommands.resolveLaunchdPaths(bareHomeLog, operation: "logs", home: resolveHome)
+    #expect(await lookups.count == beforeBare + 1)
+    #expect(resolvedBare.logFiles == ["/Users/alice"])
+
+    let systemd = try nativeService("systemd", target: "example.service")
+    let beforeSystemd = await lookups.count
+    _ = try await ServiceCommands.resolveLaunchdPaths(systemd, operation: "start", home: resolveHome)
+    #expect(await lookups.count == beforeSystemd)
+}
