@@ -23,3 +23,6 @@ Docs/Packaging/server.env
 
 # Native release archives
 /dist/
+
+# Local verification logs
+.verification/

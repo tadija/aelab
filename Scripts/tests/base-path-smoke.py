@@ -11,7 +11,11 @@ import urllib.request
 from fixtures import ROOT, free_port, create_admin, browser_environment, stop_process
 with tempfile.TemporaryDirectory(prefix='aelab-base-', dir='/tmp') as folder:
     home = Path(folder); (home/'config').mkdir(); (home/'state').mkdir()
-    (home/'config/aelab.json').write_text(json.dumps(dict(version=1, hosts=[dict(name='Local', transport='local', projects=[dict(name='Work', dir=folder)], services=[], tools=[])])))
+    config = dict(version=1, hosts=[
+        dict(name='Local', transport='local', projects=[dict(name='Work', dir=folder)], services=[], tools=[]),
+        dict(name='Other', transport='local', projects=[], services=[], tools=[]),
+    ])
+    (home/'config/aelab.json').write_text(json.dumps(config))
     password = create_admin(home)
     port = free_port()
     origin = f'http://localhost:{port}'

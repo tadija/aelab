@@ -339,12 +339,12 @@ public actor ConfigStore {
         struct Entry: Codable { let time: String; let initiator: String; let operation: String; let host: String; let target: String; let outcome: String }
         let entry = Entry(time: ISO8601DateFormatter().string(from: Date()), initiator: initiator, operation: operation, host: host, target: target, outcome: outcome)
         var data = try JSONEncoder().encode(entry); data.append(10)
-        let fd = open(home.appendingPathComponent("state/audit.log").path, O_CREAT | O_WRONLY | O_APPEND, 0o600)
-        guard fd >= 0 else { throw AEError("Cannot open audit log") }; defer { _ = close(fd) }
-        guard flock(fd, LOCK_EX) == 0 else { throw AEError("Cannot lock audit log") }
-        defer { _ = flock(fd, LOCK_UN) }
-        let count = data.withUnsafeBytes { systemWrite(fd, $0.baseAddress, $0.count) }
-        guard count == data.count else { throw AEError("Cannot write audit log") }
+        do {
+            try AuditLog(directory: home.appendingPathComponent("state")).append(data)
+        } catch {
+            if outcome != "requested" { throw AuditCompletionFailure() }
+            throw error
+        }
     }
 }
 public func atomicPrivateWrite(_ data: Data, to url: URL, overwrite: Bool = true) throws {

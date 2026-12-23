@@ -28,6 +28,9 @@ struct APIError: Error, CustomStringConvertible {
     var description: String { message }
 }
 func failure(_ error: Error) -> Response {
+    if error is AuditCompletionFailure {
+        return failure(APIError(status: .internalServerError, code: "action_may_have_executed", message: String(describing: error)))
+    }
     let status = (error as? APIError)?.status ?? (error is RevisionConflict ? .conflict : .badRequest)
     let code = (error as? APIError)?.code ?? (error is RevisionConflict ? "revision_conflict" : "invalid_request")
     return (try? json(["error": ["code": code, "message": String(describing: error)]])).map { var response = $0; response.status = status; return response } ?? Response(status: .internalServerError)

@@ -21,8 +21,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     container: ${{ matrix.container }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '26'
           cache: npm
@@ -38,13 +38,42 @@ jobs:
             apt-get update -qq
             apt-get install -y --no-install-recommends python3
           fi
-      - name: Check and test dashboard
+      - name: Fast verification tier
         run: |
           npm ci --prefix Frontend
-          npm run check --prefix Frontend
-          npm test --prefix Frontend
-      - name: Test Swift and CLI
+          python3 Scripts/verify.py fast
+
+  runtime-security:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '26'
+      - uses: swift-actions/setup-swift@7e293214cba9e9225c93ce3267f17f6efdb656a8
+        with:
+          swift-version: '6.4'
+      - run: |
+          brew list tmux >/dev/null 2>&1 || brew install tmux
+          npm ci --prefix Frontend
+          cd Frontend && npx playwright install chromium
+      - name: Isolated HTTP, WebSocket and credential lifecycle
         run: |
-          swift test
-          python3 Scripts/generate-api.py --check
-          python3 -m unittest discover -s Scripts/tests -p 'test_*.py'
+          python3 Scripts/verify.py runtime
+      - name: Preserve runtime verification logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: runtime-security-results
+          path: .verification/
+          include-hidden-files: true
+          if-no-files-found: warn
+
+  dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Scan resolved Swift and npm dependencies
+        run: python3 Scripts/scan-dependencies.py

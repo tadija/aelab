@@ -84,13 +84,13 @@ Before installation, use `./.ae` in place of `aelab`. See `aelab help` for confi
 ## Tests
 
 ```sh
-swift test
-npm test --prefix Frontend
-python3 Scripts/generate-api.py --check
-python3 -m unittest discover -s Scripts/tests -p 'test_api_docs.py'
+npm ci --prefix Frontend
+python3 Scripts/verify.py fast
 ```
 
-See [Verification](Docs/Verification.md) for HTTP, installation and SSH/browser checks.
+Use `runtime`, `transports` or `all` for explicit integration tiers. See
+[Verification](Docs/Verification.md) for prerequisites and CI coverage, and the
+[contributor guide](Docs/Contributing.md) for architecture and test selection.
 
 ## Documentation
 

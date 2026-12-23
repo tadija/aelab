@@ -27,15 +27,21 @@ public func constantTimeEqual(_ lhs: Data, _ rhs: Data) -> Bool {
     guard lhs.count == rhs.count else { return false }
     return zip(lhs, rhs).reduce(UInt8(0)) { $0 | ($1.0 ^ $1.1) } == 0
 }
-public struct LoginSession: Codable, Sendable { public let token: String; public let csrf: String; public var expires: Date; public let owner: String }
+public struct LoginSession: Codable, Sendable { public let token: String; public let csrf: String; public var expires: Date; public let owner: String; public let created: Date }
 public actor Authentication {
     public static let lifetimeSeconds = 30 * 24 * 3600
+    public static let absoluteLifetimeSeconds = 90 * 24 * 3600
+    private let now: @Sendable () -> Date
+    private var verifying = false
     private let file: URL
     private var sessions: [String: LoginSession] = [:]
     private var credentialsRevision: String?
     private var failures = 0
     private var retryAt = Date.distantPast
-    public init(home: URL) { file = home.appendingPathComponent("state/admin.json") }
+    public init(home: URL, now: @escaping @Sendable () -> Date = { Date() }) {
+        file = home.appendingPathComponent("state/admin.json")
+        self.now = now
+    }
     public func bootstrap(_ password: String) async throws {
         guard !FileManager.default.fileExists(atPath: file.path) else { throw AEError("Administrator already exists; use local password reset") }
         let record = try await Task.detached { try PasswordRecord(password: password) }.value
@@ -45,15 +51,18 @@ public actor Authentication {
     public func reset(_ password: String) async throws {
         let record = try await Task.detached { try PasswordRecord(password: password) }.value
         try atomicPrivateWrite(jsonEncoder.encode(record), to: file); sessions.removeAll(); credentialsRevision = nil
+        failures = 0; retryAt = .distantPast
     }
     private func verify(_ password: String) async throws -> String {
-        guard Date() >= retryAt else { throw AEError("Login rate limit; try again later") }
+        guard !verifying, now() >= retryAt else { throw AEError("Login rate limit; try again later") }
         // Reserve a slot before yielding to password hashing, including concurrent requests.
-        retryAt = Date().addingTimeInterval(1)
+        verifying = true
+        defer { verifying = false }
+        retryAt = now().addingTimeInterval(1)
         let credentialData = try Data(contentsOf: file)
         let record = try JSONDecoder().decode(PasswordRecord.self, from: credentialData)
         let valid = await Task.detached { record.verify(password) }.value
-        guard valid else { failures += 1; retryAt = Date().addingTimeInterval(min(60, pow(2, Double(min(failures, 6))))); throw AEError("Invalid password") }
+        guard valid else { failures += 1; retryAt = now().addingTimeInterval(min(60, pow(2, Double(min(failures, 6))))); throw AEError("Invalid password") }
         guard try Data(contentsOf: file) == credentialData else { throw AEError("Credentials changed; sign in again") }
         failures = 0
         return revision(credentialData)
@@ -75,20 +84,20 @@ public actor Authentication {
         let currentRevision = try await verify(password)
         if credentialsRevision != currentRevision { sessions.removeAll(); credentialsRevision = currentRevision }
         failures = 0
-        sessions = sessions.filter { $0.value.expires > Date() }
+        sessions = sessions.filter { $0.value.expires > now() }
         guard sessions.count < 32 else { throw AEError("Too many login sessions") }
-        let session = LoginSession(token: randomBytes(32).base64EncodedString(), csrf: randomBytes(32).base64EncodedString(), expires: Date().addingTimeInterval(Double(Self.lifetimeSeconds)), owner: currentRevision)
+        let session = LoginSession(token: randomBytes(32).base64EncodedString(), csrf: randomBytes(32).base64EncodedString(), expires: now().addingTimeInterval(Double(Self.lifetimeSeconds)), owner: currentRevision, created: now())
         sessions[session.token] = session; return session
     }
     public func authorize(token: String?, csrf: String? = nil, mutation: Bool = false) throws -> LoginSession {
         guard let credentialsRevision, let data = try? Data(contentsOf: file), revision(data) == credentialsRevision else { sessions.removeAll(); throw AEError("Authentication required") }
-        guard let token, let session = sessions[token], session.expires > Date() else { throw AEError("Authentication required") }
+        guard let token, let session = sessions[token], session.expires > now(), session.created.addingTimeInterval(Double(Self.absoluteLifetimeSeconds)) > now() else { throw AEError("Authentication required") }
         if mutation { guard let csrf, constantTimeEqual(Data(csrf.utf8), Data(session.csrf.utf8)) else { throw AEError("CSRF token required") } }
         return session
     }
     public func renew(token: String?) throws -> LoginSession {
         var session = try authorize(token: token)
-        session.expires = Date().addingTimeInterval(Double(Self.lifetimeSeconds))
+        session.expires = min(now().addingTimeInterval(Double(Self.lifetimeSeconds)), session.created.addingTimeInterval(Double(Self.absoluteLifetimeSeconds)))
         sessions[session.token] = session
         return session
     }

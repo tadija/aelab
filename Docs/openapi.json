@@ -3,7 +3,7 @@
   "info": {
     "title": "aelab API",
     "version": "VERSION",
-    "description": "Administrator API. Responses are direct JSON objects/arrays. Errors are {error: {code, message}}. Missing/expired login is 401; Origin and CSRF failures are 403; invalid requests are 400; stale writes are 409. Mutations require the exact Origin and session CSRF token. Configuration revisions protect writes. Native command results retain exit status. Terminal tickets are single-use; connect to /ws/terminals/{ticket} and exchange binary output and JSON input/resize/signal/pin/unpin/ack-program-status controls. Terminal metadata reports the retained ID, pin state, initial working directory and launch context. Pins are administrator-owned and survive logout and login expiry. Logout disconnects that login’s clients; pins clear on credential reset. Native pins are memory-only and end on central shutdown; tmux shortcuts persist across restarts; replay is bounded to 256 KiB. A replay metadata frame marks the following binary history frame; suppress terminal-generated input replies while rendering it.",
+    "description": "Administrator API. Responses are direct JSON objects/arrays. Errors are {error: {code, message}}. Missing/expired login is 401; Origin and CSRF failures are 403; invalid requests are 400; stale writes are 409. Mutations require the exact Origin and session CSRF token. Configuration revisions protect writes. Native command results retain exit status. Terminal tickets are single-use; connect to /ws/terminals/{ticket} and exchange binary output and JSON input/resize/signal/pin/unpin/ack-program-status controls. Terminal metadata reports the retained ID, pin state, initial working directory and launch context. Pins are administrator-owned and survive logout and login expiry. Logout disconnects that login\u2019s clients; pins clear on credential reset. Native pins are memory-only and end on central shutdown; tmux shortcuts persist across restarts; replay is bounded to 256 KiB. A replay metadata frame marks the following binary history frame; suppress terminal-generated input replies while rendering it.",
     "x-build": "BUILD"
   },
   "paths": {
@@ -369,6 +369,16 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "action_may_have_executed: completion audit failed; inspect target state before retrying",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -676,6 +686,16 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "action_may_have_executed: completion audit failed; inspect target state before retrying",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -821,6 +841,16 @@
           },
           "400": {
             "description": "invalid_request: validation or execution error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "action_may_have_executed: completion audit failed; inspect target state before retrying",
             "content": {
               "application/json": {
                 "schema": {
@@ -1198,6 +1228,16 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "action_may_have_executed: completion audit failed; inspect target state before retrying",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1286,6 +1326,16 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "action_may_have_executed: completion audit failed; inspect target state before retrying",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1365,6 +1415,16 @@
           },
           "400": {
             "description": "invalid_request: validation or execution error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "action_may_have_executed: completion audit failed; inspect target state before retrying",
             "content": {
               "application/json": {
                 "schema": {
@@ -1471,6 +1531,16 @@
           },
           "400": {
             "description": "invalid_request: validation or execution error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "action_may_have_executed: completion audit failed; inspect target state before retrying",
             "content": {
               "application/json": {
                 "schema": {
@@ -2137,6 +2207,16 @@
           },
           "429": {
             "description": "upload_limit: four transfers are already active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "action_may_have_executed: completion audit failed; inspect target state before retrying",
             "content": {
               "application/json": {
                 "schema": {

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { RefreshQueue } from './refreshQueue';
+  import { Requests, isAbortError } from './requests';
+  import { dashboardLifecycle } from './dashboardLifecycle';
   import PathLabel from './PathLabel.svelte';
   import { terminalEvents } from './terminalEvents';
   import { pinnedShortcutAction } from './pinnedShortcuts';
@@ -34,6 +37,19 @@
   let authenticated = $state(false); let loading = $state(true); let csrf = $state(''); let password = $state(''); let error = $state('');
   let snapshot = $state<Snapshot>(); let pathname = $state(location.pathname); let selected = $state(route(location.pathname).host ?? '');
   const configuration = new ConfigurationClient(request, value => snapshot = value);
+  const requests = new Requests(() => csrf, clearAuthentication);
+  function reportError(cause: unknown) { if (!isAbortError(cause)) error = String(cause); }
+  function clearAuthentication() {
+    authGeneration++; requests.invalidate(); configuration.reset(); refreshQueue.invalidate();
+    pendingToolRefresh.clear();
+    for (const key of Object.keys(refreshedAt)) delete refreshedAt[key];
+    authenticated = false; csrf = ''; snapshot = undefined; error = '';
+    observations = {}; pinnedShells = {}; temporaryShells = {};
+    toolInventories = {}; sectionState = {};
+    pending = {}; discovering = {}; enablePending = {};
+    form = undefined; editorOpen = false; log = undefined;
+    launchMenu = false; directoryChoice = undefined; busyAction = '';
+  }
   let enablePending = $state<Record<string, boolean>>({});
   let projectYolo = $state<Record<string, boolean>>({});
   let shellFilters = $state<Record<string, 'all' | 'pinned' | 'tmux' | 'open'>>({});
@@ -54,20 +70,21 @@
   function toggleSection(key: string, value: boolean) {
     const id = selected || 'overview'; sectionState[id] = { ...sectionState[id], [key]: value };
     const sections = { ...sectionState[id] };
-    stateWrites = stateWrites.catch(() => {}).then(async () => { await request('/api/state/sections', 'PUT', { host: id, sections }); }).catch(e => { error = String(e); });
+    const generation = authGeneration;
+    stateWrites = stateWrites.catch(() => {}).then(async () => { if (generation !== authGeneration) return; await request('/api/state/sections', 'PUT', { host: id, sections }); }).catch(reportError);
   }
   async function killPinned(id: string, hostID = selected) {
     if (!confirm('End this terminal and its running programs?')) return;
-    try { const pin = pinnedShells[hostID]?.find(pin => pin.id === id); const path = pin?.session ? `tmux/sessions/${encodeURIComponent(pin.session)}` : `terminals/${encodeURIComponent(id)}`; const result = await request<Result>(`/api/hosts/${encodeURIComponent(hostID)}/${path}`, 'DELETE'); if (result.status) throw new Error(result.error || result.output); await refreshPins(hostID); if (pin?.session) await refresh(hostID); } catch (e) { error = String(e); }
+    try { const pin = pinnedShells[hostID]?.find(pin => pin.id === id); const path = pin?.session ? `tmux/sessions/${encodeURIComponent(pin.session)}` : `terminals/${encodeURIComponent(id)}`; const result = await request<Result>(`/api/hosts/${encodeURIComponent(hostID)}/${path}`, 'DELETE'); if (result.status) throw new Error(result.error || result.output); await refreshPins(hostID); if (pin?.session) await refresh(hostID); } catch (e) { reportError(e); }
   }
   async function renameSession(name: string) {
     const value = prompt('Rename tmux session. Existing links using the old name will need updating.', name);
     if (value === null || value === name) return;
-    try { const result = await request<Result>(`/api/hosts/${encodeURIComponent(selected)}/tmux/sessions/${encodeURIComponent(name)}`, 'PATCH', { name: value }); if (result.status) throw new Error(result.error || result.output); await refresh(selected); } catch (e) { error = String(e); }
+    try { const result = await request<Result>(`/api/hosts/${encodeURIComponent(selected)}/tmux/sessions/${encodeURIComponent(name)}`, 'PATCH', { name: value }); if (result.status) throw new Error(result.error || result.output); await refresh(selected); } catch (e) { reportError(e); }
   }
   async function killSession(name: string) {
     if (!confirm(`End tmux session “${name}” on ${host?.name}? Its running programs will be terminated.`)) return;
-    try { const result = await request<Result>(`/api/hosts/${encodeURIComponent(selected)}/tmux/sessions/${encodeURIComponent(name)}`, 'DELETE'); if (result.status) throw new Error(result.error || result.output); await refresh(selected); } catch (e) { error = String(e); }
+    try { const result = await request<Result>(`/api/hosts/${encodeURIComponent(selected)}/tmux/sessions/${encodeURIComponent(name)}`, 'DELETE'); if (result.status) throw new Error(result.error || result.output); await refresh(selected); } catch (e) { reportError(e); }
   }
   let log = $state<{ title: string; content: string }>(); let busyAction = $state('');
   let launchContainer = $state<HTMLDivElement>();
@@ -86,11 +103,15 @@
   const pendingToolRefresh = new Set<string>();
   async function discoverTools(id: string, force = false) {
     if (discovering[id]) { if (force) pendingToolRefresh.add(id); return; }
+    const generation = authGeneration;
     discovering[id] = true;
-    try { const inventory = await request<ToolInventory>(`/api/hosts/${encodeURIComponent(id)}/tools`, force ? 'POST' : 'GET'); toolInventories[id] = { ...inventory, tools: inventory.tools.map(row => ({ ...row, tool: identify(row.tool) })) }; }
-    catch (e) { error = String(e); } finally {
+    try {
+      const inventory = await request<ToolInventory>(`/api/hosts/${encodeURIComponent(id)}/tools`, force ? 'POST' : 'GET');
+      if (generation === authGeneration) toolInventories[id] = { ...inventory, tools: inventory.tools.map(row => ({ ...row, tool: identify(row.tool) })) };
+    }
+    catch (e) { reportError(e); } finally {
       discovering[id] = false;
-      if (pendingToolRefresh.delete(id)) void discoverTools(id, true);
+      if (generation === authGeneration && pendingToolRefresh.delete(id)) void discoverTools(id, true);
     }
   }
   function toolDiscovery(tool: Tool) { return toolInventories[selected]?.tools.find(row => row.tool.id === tool.id); }
@@ -106,7 +127,7 @@
         if (!h || !config.tools.some(item => item.id === id)) throw new Error('Host or definition was removed. Reload configuration.');
         h.tools = enabled ? [...new Set([...h.tools, id])] : h.tools.filter(value => value !== id);
       });
-    } catch (e) { error = String(e); } finally { enablePending[key] = false; }
+    } catch (e) { reportError(e); } finally { enablePending[key] = false; }
   }
   let hostTints = $state<Record<string, string>>({});
   function tintFor(item?: Host) { return item ? validTint(hostTints[item.id] ?? localStorage.getItem(`aelab-tint:${item.id}`) ?? item.tint) : undefined; }
@@ -129,14 +150,8 @@
   });
   $effect(() => { document.documentElement.dataset.theme = matrixActive ? lockAppearance.theme : theme; });
   $effect(() => { if (!parsed.terminal) document.title = host ? `${host.name}@aelab` : 'aelab'; });
-  async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-    const generation = authGeneration;
-    let response: Response;
-    try { response = await fetch(appPath(path), { method, headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }); }
-    catch { throw new Error('Server is offline'); }
-    const result = await response.json();
-    if (!response.ok) { if (response.status === 401 && generation === authGeneration) authenticated = false; throw new RequestError(result.error?.message ?? response.statusText, response.status); }
-    return result;
+  function request<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
+    return requests.request<T>(path, method, body, signal);
   }
   async function refreshConfig() { await configuration.load(); }
   async function dismissLock() {
@@ -163,11 +178,11 @@
         await request('/api/auth/session/verify', 'POST', { password });
         if (generation === authGeneration) await dismissLock();
       } else { await completeLogin(await request<{ csrf: string; version: string; build: string }>('/api/auth/session', 'POST', { password }), generation, matrixActive); }
-    } catch (e) { if (matrixActive) unlockError = String(e); else error = String(e); } finally { signingIn = false; }
+    } catch (e) { if (!isAbortError(e)) { if (matrixActive) unlockError = String(e); else error = String(e); } } finally { signingIn = false; }
   }
   async function changePassword(current: string, replacement: string) {
     await request('/api/auth/password', 'POST', { password: current, replacement });
-    authenticated = false; csrf = ''; password = '';
+    clearAuthentication(); password = '';
   }
   let screensaver = $state<LockAppearance>();
   function startScreensaver() {
@@ -186,30 +201,34 @@
     const appearance: LockAppearance = { foreground: hostTint ?? (theme === 'dark' ? '#2dd4bf' : '#0f766e'), background: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(), theme: theme === 'light' ? 'light' : 'dark', fontSize: matrixFontSize };
     applyLock(appearance); rememberLock(appearance);
   }
-  async function logout() { try { await request('/api/auth/session', 'DELETE'); authenticated = false; } catch (e) { error = String(e); } }
+  async function logout() { try { await request('/api/auth/session', 'DELETE'); clearAuthentication(); } catch (e) { reportError(e); } }
   async function refreshPins(id: string) {
     try {
       const [pins, temporary] = await Promise.all([request<PinnedSession[]>(`/api/hosts/${encodeURIComponent(id)}/terminals`), request<PinnedSession[]>(`/api/hosts/${encodeURIComponent(id)}/temporary-terminals`)]);
       pinnedShells[id] = pins; temporaryShells[id] = temporary;
     }
-    catch (e) { error = String(e); }
+    catch (e) { reportError(e); }
   }
   function refreshAllPins() { for (const h of config?.hosts ?? []) void refreshPins(h.id); }
   const refreshedAt: Record<string, number> = {};
+  const refreshQueue = new RefreshQueue();
   function refreshOverview() { for (const h of config?.hosts ?? []) void refresh(h.id, true); }
   async function refresh(id: string, automatic = false) {
-    if (pending[id] || (automatic && Date.now() - (refreshedAt[id] ?? 0) < 10000)) return;
-    pending[id] = true;
-    if (selected === id) { void discoverTools(id); }
-    try {
-      await Promise.all([
-        request<Observation>(`/api/hosts/${encodeURIComponent(id)}/status`).then(status => observations[id] = status),
-        refreshPins(id),
-        // Keep manual refresh feedback visible even when a host responds immediately.
-        ...(automatic ? [] : [new Promise<void>(resolve => setTimeout(resolve, 300))]),
-      ]);
-    }
-    catch (e) { error = String(e); } finally { refreshedAt[id] = Date.now(); pending[id] = false; }
+    if (automatic && Date.now() - (refreshedAt[id] ?? 0) < 10000) return;
+    return refreshQueue.run(id, automatic, async () => {
+      const generation = authGeneration;
+      pending[id] = true;
+      if (selected === id) { void discoverTools(id); }
+      try {
+        await Promise.all([
+          request<Observation>(`/api/hosts/${encodeURIComponent(id)}/status`).then(status => observations[id] = status),
+          refreshPins(id),
+          // Keep manual refresh feedback visible even when a host responds immediately.
+          ...(automatic ? [] : [new Promise<void>(resolve => setTimeout(resolve, 300))]),
+        ]);
+      }
+      catch (e) { reportError(e); } finally { if (generation === authGeneration) refreshedAt[id] = Date.now(); pending[id] = false; }
+    });
   }
   function choose(id: string) { discoverySearch = ''; selected = id; launchMenu = false; history.pushState({}, '', appPath(id ? `/hosts/${encodeURIComponent(id)}/` : '/')); pathname = location.pathname; if (id) void refresh(id); else refreshOverview(); }
   async function save(updated: Config, revision = snapshot!.revision) {
@@ -244,7 +263,7 @@
         const rows: { id: string }[] | undefined = kind === 'hosts' || kind === 'tools' ? config[kind] : config.hosts.find(h => h.id === hostID)?.[kind];
         if (!rows || !moveRow(rows, id, target)) throw new Error('Row was removed. Reload configuration.');
       });
-    } catch (e) { error = String(e); } finally { reordering = false; }
+    } catch (e) { reportError(e); } finally { reordering = false; }
   }
   async function remove(kind: 'hosts' | 'projects' | 'services' | 'tools', id: string) {
     const shared = kind === 'tools';
@@ -257,7 +276,7 @@
       if (shared) for (const h of updated.hosts) h.tools = h.tools.filter(value => value !== id);
       await save(updated);
       if (kind === "hosts" && selected === id) choose('');
-    } catch (e) { error = String(e); }
+    } catch (e) { reportError(e); }
   }
   async function serviceAction(service: Service, operation: string) {
     if (!['status', 'logs'].includes(operation) && !confirm(`${operation} ${service.provider} ${service.target} on ${host?.name}?`)) return;
@@ -268,7 +287,7 @@
       const result = await request<Result>(path + (read ? operation === 'logs' ? '/logs' : '' : '/actions'), read ? 'GET' : 'POST', read ? undefined : { action: operation });
       log = { title: `${host?.name} · ${service.name} · ${operation}`, content: `${result.output}${result.error ? '\n' + result.error : ''}${result.truncated ? '\n[output truncated]' : ''}` };
       if (result.status) error = ['docker', 'compose'].includes(service.provider) ? serviceDiscoveryMessage('docker', result) : `Command exited ${result.status}`; else if (!['status', 'logs'].includes(operation)) await refresh(selected);
-    } catch (e) { error = String(e); } finally { busyAction = ''; }
+    } catch (e) { reportError(e); } finally { busyAction = ''; }
   }
   function open(launch: Omit<Launch, 'host'>) {
     window.open(terminalURL({ ...launch, host: selected }), '_blank', 'noopener');
@@ -283,7 +302,7 @@
     const id = nameID(item.target);
     const service: Service = { id, name: item.target, provider: item.provider, target: item.target };
     const updated = structuredClone($state.snapshot(snapshot!.config)); updated.hosts.find(h => h.id === selected)!.services.push(service);
-    try { await save(updated); form = { kind: 'services', existing: service }; } catch (e) { error = String(e); form = undefined; }
+    try { await save(updated); form = { kind: 'services', existing: service }; } catch (e) { reportError(e); form = undefined; }
   }
   function nativeState(service: Service): string {
     const value = observation?.curated[service.id];
@@ -323,21 +342,16 @@
       try { const generation = authGeneration; const session = await request<{ csrf: string; version: string; build: string }>('/api/auth/session'); if (!disposed) await completeLogin(session, generation); }
       catch (e) { if (authenticated || String(e).includes('Server is offline')) error = String(e); } finally { loading = false; }
     })();
-    const timer = setInterval(() => { now = Date.now(); if (authenticated && !document.hidden && !parsed.terminal) { if (selected) void refresh(selected, true); else refreshOverview(); } }, 15000);
-    const refreshVisiblePins = () => { if (authenticated && !document.hidden && !parsed.terminal) { if (selected) void refreshPins(selected); else refreshAllPins(); } };
-    let lastRenewal = Date.now();
-    const renew = () => {
-      if (!authenticated || Date.now() - lastRenewal < 3600000) return;
-      lastRenewal = Date.now();
-      void request('/api/auth/session').catch(() => { lastRenewal = 0; });
-    };
-    const activityEvents = ['focus', 'pointerdown', 'keydown', 'wheel'];
-    for (const event of activityEvents) window.addEventListener(event, renew, { passive: true, capture: true });
-    const pinsTimer = setInterval(refreshVisiblePins, 2000);
+    const stopDashboard = dashboardLifecycle({
+      active: () => authenticated && !document.hidden,
+      dashboard: () => !parsed.terminal,
+      clock: () => now = Date.now(),
+      refresh: () => { if (selected) void refresh(selected, true); else refreshOverview(); },
+      pins: () => { if (selected) void refreshPins(selected); else refreshAllPins(); },
+      configuration: () => { if (!form && !editorOpen) void refreshConfig().catch(reportError); },
+      renew: () => request('/api/auth/session'),
+    });
     const events = terminalEvents(id => { if (authenticated && !parsed.terminal && config?.hosts.some(host => host.id === id)) void refreshPins(id); });
-    window.addEventListener('focus', refreshVisiblePins);
-    document.addEventListener('visibilitychange', refreshVisiblePins);
-    const external = setInterval(() => { if (authenticated && !form && !editorOpen && !parsed.terminal) void refreshConfig().catch(e => error = String(e)); }, 30000);
     const storage = (event: StorageEvent) => {
       if (event.storageArea !== localStorage || event.key !== LOCK_KEY) return;
       const appearance = decodeLock(event.newValue);
@@ -346,7 +360,7 @@
     };
     window.addEventListener('storage', storage);
     const pop = () => { pathname = location.pathname; selected = route(location.pathname).host ?? ''; if (authenticated) { if (selected) void refresh(selected); else refreshOverview(); } }; window.addEventListener('popstate', pop);
-    return () => { disposed = true; for (const event of activityEvents) window.removeEventListener(event, renew, true); clearTimeout(shortcutTimer); clearInterval(timer); clearInterval(external); clearInterval(pinsTimer); events.close(); window.removeEventListener('focus', refreshVisiblePins); document.removeEventListener('visibilitychange', refreshVisiblePins); window.removeEventListener('popstate', pop); window.removeEventListener('storage', storage); };
+    return () => { disposed = true; requests.invalidate(); configuration.reset(); stopDashboard(); clearTimeout(shortcutTimer); events.close(); window.removeEventListener('popstate', pop); window.removeEventListener('storage', storage); };
   });
 </script>
 <svelte:window onkeyup={event => altHeld = event.altKey} onblur={() => altHeld = false} onpointermove={event => altHeld = event.altKey} onpointerdown={dismissLaunch} onkeydown={event => { altHeld = event.altKey; if (event.key === 'Escape') { launchMenu = false; shortcutDigits = ''; clearTimeout(shortcutTimer); } else pinnedShortcut(event); }} />

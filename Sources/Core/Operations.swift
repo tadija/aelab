@@ -209,11 +209,16 @@ public struct Operations: Sendable {
         guard let service = host.services.first(where: { $0.id == id }) else { throw AEError("Unknown curated service on selected host") }
         let mutation = !["status", "logs"].contains(operation)
         if mutation { try await store.audit(operation, host: hostID, target: id, outcome: "requested", initiator: initiator) }
+        let result: CommandResult
         do {
             let platform = try await identity(host).platform
-            let result = try await runService(host, service: service, operation: operation, platform: platform)
-            if mutation { try await store.audit(operation, host: hostID, target: id, outcome: result.category, initiator: initiator) }; return result
-        } catch { if mutation { try await store.audit(operation, host: hostID, target: id, outcome: "execution-error", initiator: initiator) }; throw error }
+            result = try await runService(host, service: service, operation: operation, platform: platform)
+        } catch {
+            if mutation { try await store.audit(operation, host: hostID, target: id, outcome: "execution-error", initiator: initiator) }
+            throw error
+        }
+        if mutation { try await store.audit(operation, host: hostID, target: id, outcome: result.category, initiator: initiator) }
+        return result
     }
     public func renameSession(host id: String, session: String, name: String) async throws -> CommandResult {
         try validateSession(session); try validateSession(name)

@@ -64,3 +64,18 @@ it('does not retry validation errors or retry conflicts indefinitely', async () 
   }, () => {});
   await expect(invalid.update(() => {})).rejects.toMatchObject({ status: 400 });
 });
+
+it('discards in-flight reads and queued writes across logout', async () => {
+  const f = fixture(), gate = deferred();
+  f.delayRead(() => gate.promise);
+  const read = f.client.load();
+  await Promise.resolve();
+  const write = f.client.update(config => config.hosts[0].tools.push('old-session'));
+  const rejectedRead = expect(read).rejects.toHaveProperty('name', 'AbortError');
+  const rejectedWrite = expect(write).rejects.toHaveProperty('name', 'AbortError');
+  f.client.reset(); gate.release();
+  await Promise.all([rejectedRead, rejectedWrite]);
+  expect(f.writes).toEqual([]);
+  await f.client.load();
+  expect(f.shown.config.hosts[0].tools).toEqual([]);
+});

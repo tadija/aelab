@@ -569,6 +569,16 @@ enum APIDocument {
                 }
               }
             }
+          },
+          "500": {
+            "description": "action_may_have_executed: completion audit failed; inspect target state before retrying",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -910,6 +920,16 @@ enum APIDocument {
                 }
               }
             }
+          },
+          "500": {
+            "description": "action_may_have_executed: completion audit failed; inspect target state before retrying",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1055,6 +1075,16 @@ enum APIDocument {
           },
           "400": {
             "description": "invalid_request: validation or execution error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "action_may_have_executed: completion audit failed; inspect target state before retrying",
             "content": {
               "application/json": {
                 "schema": {
@@ -1489,6 +1519,16 @@ enum APIDocument {
                 }
               }
             }
+          },
+          "500": {
+            "description": "action_may_have_executed: completion audit failed; inspect target state before retrying",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1616,6 +1656,16 @@ enum APIDocument {
                 }
               }
             }
+          },
+          "500": {
+            "description": "action_may_have_executed: completion audit failed; inspect target state before retrying",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1726,6 +1776,16 @@ enum APIDocument {
                 }
               }
             }
+          },
+          "500": {
+            "description": "action_may_have_executed: completion audit failed; inspect target state before retrying",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1805,6 +1865,16 @@ enum APIDocument {
           },
           "400": {
             "description": "invalid_request: validation or execution error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "action_may_have_executed: completion audit failed; inspect target state before retrying",
             "content": {
               "application/json": {
                 "schema": {
@@ -1911,6 +1981,16 @@ enum APIDocument {
           },
           "400": {
             "description": "invalid_request: validation or execution error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "action_may_have_executed: completion audit failed; inspect target state before retrying",
             "content": {
               "application/json": {
                 "schema": {

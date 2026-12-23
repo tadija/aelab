@@ -1,0 +1,44 @@
+name: Extended acceptance
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: acceptance-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  transports:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '26'
+      - uses: swift-actions/setup-swift@7e293214cba9e9225c93ce3267f17f6efdb656a8
+        with:
+          swift-version: '6.4'
+      - name: Prepare isolated fixture prerequisites
+        run: |
+          brew list tmux >/dev/null 2>&1 || brew install tmux
+          test -x /usr/sbin/sshd
+          npm ci --prefix Frontend
+          cd Frontend && npx playwright install chromium
+      - name: Verify transport and browser tiers
+        run: python3 Scripts/verify.py transports
+      - name: Preserve verification results on success or failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: acceptance-results
+          path: .verification/
+          include-hidden-files: true
+          if-no-files-found: warn
+  dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: python3 Scripts/scan-dependencies.py

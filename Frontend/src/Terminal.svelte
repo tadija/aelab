@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { Resources } from './resources';
+  import { TerminalConnection } from './terminalConnection';
+  import { isAbortError } from './requests';
   import { ProgramStatusStore, programStatusReply, programStatusLabel, type ProgramRecord } from './programStatus';
   import { terminalEvents } from './terminalEvents';
   import { appPath } from './basePath';
@@ -11,7 +14,7 @@
   import { FitAddon } from '@xterm/addon-fit';
   import '@xterm/xterm/css/xterm.css';
   import { shouldCopy, terminalURL, terminalTabTitle, prefixBytes, type Launch, type Host, type Tool, type TTYButton } from './model';
-  let { launch, host, logoColor, screensaver, tools, buttons, csrf, request }: { launch: Launch; host: Host; logoColor: string; screensaver: () => void; tools: Tool[]; buttons: TTYButton[]; csrf: string; request: <T>(path: string, method?: string, body?: unknown) => Promise<T> } = $props();
+  let { launch, host, logoColor, screensaver, tools, buttons, csrf, request }: { launch: Launch; host: Host; logoColor: string; screensaver: () => void; tools: Tool[]; buttons: TTYButton[]; csrf: string; request: <T>(path: string, method?: string, body?: unknown, signal?: AbortSignal) => Promise<T> } = $props();
   let container: HTMLDivElement; let pageElement: HTMLDivElement;
   let headerCollapsed = $state(localStorage.getItem('aelab-tty-header-collapsed') === '1');
   let keysVisible = $state(false); let pinned = $state(false); let terminalID = $state('');
@@ -55,10 +58,11 @@
   function send(data: string) { if (replaying) return; if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'input', data })); term.focus(); }
   function tint(value: string) { if (!cwd) return; localStorage.setItem(pathKey, value); background = value; if (term) term.options.theme = { ...term.options.theme, background }; }
   function resetBackground() { localStorage.removeItem(pathKey); background = hostBackground; if (term) term.options.theme = { ...term.options.theme, background }; }
+  let resources: Resources;
   function redraw() {
     if (socket?.readyState !== WebSocket.OPEN) return;
     socket.send(JSON.stringify({ type: 'resize', cols: Math.max(2, term.cols - 1), rows: term.rows }));
-    setTimeout(() => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows })); }, 80);
+    resources?.timeout(() => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows })); }, 80);
   }
   function keyAction(key: string) {
     if (key === 'alt') { alt = !alt; return; }
@@ -120,7 +124,10 @@
   }
   onMount(() => {
     terminalMounted = true;
-    let disposed = false;
+    resources = new Resources();
+    type Ticket = { ticket: string; session?: string; prefix: string };
+    const connection = new TerminalConnection<Ticket>();
+    resources.add(() => connection.close());
     const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes('Files');
     const dragEnter = (event: DragEvent) => { if (hasFiles(event)) { event.preventDefault(); dragDepth++; } };
     const dragOver = (event: DragEvent) => { if (hasFiles(event)) { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'; } };
@@ -192,42 +199,57 @@
     void (async () => {
       try {
         const { host: hostID, ...body } = launch;
-        const { ticket, session, prefix } = await request<{ ticket: string; session?: string; prefix: string }>(`/api/hosts/${encodeURIComponent(hostID)}/terminal-tickets`, 'POST', body);
-        resolvedSession = session || undefined;
-        tmuxPrefix = prefixBytes(prefix);
-        if (session) history.replaceState({}, '', terminalURL({ ...launch, session, persistent: false }));
-        if (disposed) return;
-        socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${appPath(`/ws/terminals/${ticket}`)}`); socket.binaryType = 'arraybuffer';
-        socket.onopen = () => { status = 'connected'; resize(); term.focus(); };
-        socket.onmessage = event => {
-          if (typeof event.data !== 'string') {
-            const replay = replayNext; replayNext = false;
-            if (replay) replaying = true;
-            term.write(new Uint8Array(event.data), replay ? () => { replaying = false; } : undefined); return;
-          }
-          try { const metadata = JSON.parse(event.data);
-            if (metadata.type === 'replay') { replayNext = true; return; }
-            if (metadata.type === 'terminal') {
-              if (metadata.identity) { hostname = metadata.identity.hostname; platform = metadata.identity.platform; }
-              const pinTool = !terminalID && launch.tool && !launch.pinned && !resolvedSession && !metadata.pinned;
-              const pinChanged = pinned !== metadata.pinned || (metadata.pinned && terminalID !== metadata.id);
-              terminalID = metadata.id; pinned = metadata.pinned; cwd = metadata.cwd; activeLaunch = metadata.launch;
-              if (pinTool) socket?.send(JSON.stringify({ type: 'pin' }));
-              if (pinChanged) events.changed(host.id);
-              history.replaceState({}, '', terminalURL({ ...activeLaunch, pinned: pinned && !resolvedSession ? terminalID : undefined, persistent: false }));
-              return;
-            }
-            if (metadata.type === 'tmux-prefix') { tmuxPrefix = prefixBytes(metadata.prefix); return; } } catch { /* Plain-text transport error. */ }
-          error = event.data;
-        };
-        socket.onerror = () => { error = 'Terminal connection failed'; };
-        socket.onclose = () => { if (disposed) return; events.changed(host.id); status = 'disconnected'; term.write('', () => { programStatuses.commandFinished(); updateProgramStatus(); }); };
-      } catch (e) { status = 'disconnected'; error = String(e); }
+        await connection.connect(
+          signal => request<Ticket>(`/api/hosts/${encodeURIComponent(hostID)}/terminal-tickets`, 'POST', body, signal),
+          ({ ticket }) => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${appPath(`/ws/terminals/${ticket}`)}`,
+          (connected, { session, prefix }) => {
+            socket = connected;
+            resolvedSession = session || undefined;
+            tmuxPrefix = prefixBytes(prefix);
+            if (session) history.replaceState({}, '', terminalURL({ ...launch, session, persistent: false }));
+            socket.onopen = () => { status = 'connected'; resize(); term.focus(); };
+            socket.onmessage = event => {
+              if (typeof event.data !== 'string') {
+                const replay = replayNext; replayNext = false;
+                if (replay) replaying = true;
+                term.write(new Uint8Array(event.data), replay ? () => { replaying = false; } : undefined); return;
+              }
+              try { const metadata = JSON.parse(event.data);
+                if (metadata.type === 'replay') { replayNext = true; return; }
+                if (metadata.type === 'terminal') {
+                  if (metadata.identity) { hostname = metadata.identity.hostname; platform = metadata.identity.platform; }
+                  const pinTool = !terminalID && launch.tool && !launch.pinned && !resolvedSession && !metadata.pinned;
+                  const pinChanged = pinned !== metadata.pinned || (metadata.pinned && terminalID !== metadata.id);
+                  terminalID = metadata.id; pinned = metadata.pinned; cwd = metadata.cwd; activeLaunch = metadata.launch;
+                  if (pinTool) socket?.send(JSON.stringify({ type: 'pin' }));
+                  if (pinChanged) events.changed(host.id);
+                  history.replaceState({}, '', terminalURL({ ...activeLaunch, pinned: pinned && !resolvedSession ? terminalID : undefined, persistent: false }));
+                  return;
+                }
+                if (metadata.type === 'tmux-prefix') { tmuxPrefix = prefixBytes(metadata.prefix); return; } } catch { /* Plain-text transport error. */ }
+              error = event.data;
+            };
+            socket.onerror = () => { error = 'Terminal connection failed'; };
+            socket.onclose = () => { if (resources.disposed) return; events.changed(host.id); status = 'disconnected'; term.write('', () => { programStatuses.commandFinished(); updateProgramStatus(); }); };
+        });
+      } catch (e) { if (!resources.disposed && !isAbortError(e)) { status = 'disconnected'; error = String(e); } }
     })();
-    return () => { disposed = true; terminalMounted = false; uploadController?.abort();
-      pageElement.removeEventListener('dragenter', dragEnter); pageElement.removeEventListener('dragover', dragOver);
-      pageElement.removeEventListener('dragleave', dragLeave); pageElement.removeEventListener('drop', drop);
-      container.removeEventListener('paste', pasteFiles, true); clearTimeout(statusTimer); notifyProgramChange = () => {}; events.close(); observer.disconnect(); input.dispose(); binaryInput.dispose(); cwdHandler.dispose(); programHandler.dispose(); promptHandler.dispose(); resetHandler.dispose(); key.dispose(); socket?.close(); term.dispose(); };
+    return () => {
+      terminalMounted = false;
+      uploadController?.abort();
+      resources.dispose();
+      pageElement.removeEventListener('dragenter', dragEnter);
+      pageElement.removeEventListener('dragover', dragOver);
+      pageElement.removeEventListener('dragleave', dragLeave);
+      pageElement.removeEventListener('drop', drop);
+      container.removeEventListener('paste', pasteFiles, true);
+      clearTimeout(statusTimer);
+      notifyProgramChange = () => {};
+      events.close();
+      observer.disconnect();
+      for (const handler of [input, binaryInput, cwdHandler, programHandler, promptHandler, resetHandler, key]) handler.dispose();
+      term.dispose();
+    };
   });
 </script>
 <div bind:this={pageElement} class="terminal-page" class:header-collapsed={headerCollapsed} style:background style:--terminal-background={background}>
