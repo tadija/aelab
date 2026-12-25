@@ -18,6 +18,10 @@ if [ "${GITHUB_REF_TYPE:-}" = tag ]; then
 fi
 [ -s Frontend/dist/index.html ] || { echo 'Build the production dashboard first: npm ci --prefix Frontend && npm run build --prefix Frontend' >&2; exit 1; }
 python3 Scripts/generate-api.py --check
+build=$(sh Scripts/build-metadata.sh --build)
+if [ "$build" = unknown ]; then
+  echo 'Binary releases require a Git commit hash or BUILD file' >&2; exit 1
+fi
 export MACOSX_DEPLOYMENT_TARGET=14.0
 set -- -c release --product aelab
 case "$platform" in linux-*) set -- "$@" --static-swift-stdlib ;; esac
@@ -32,7 +36,7 @@ case "$platform" in macos-*) python3 Scripts/package-macos.py "$stage/package/bi
 cp -R Frontend/dist "$stage/package/public"
 cp Docs/Config/aelab.example.json "$stage/package/config/"
 cp README.md LICENSE VERSION "$stage/package/"
-sh Scripts/build-metadata.sh --build > "$stage/package/BUILD"
+printf '%s\n' "$build" > "$stage/package/BUILD"
 archive="aelab-$version-$platform.tar.gz"
 tar -czf "dist/$archive" -C "$stage/package" .
 tar -xzf "dist/$archive" -C "$stage/unpacked"

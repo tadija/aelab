@@ -36,8 +36,12 @@ def main():
                    XDG_DATA_HOME=str(work/'data'), PATH='/usr/bin:/bin:/usr/sbin:/sbin')
         def run(*args):
             return subprocess.check_output([str(command), *args], cwd=work, env=env, text=True, timeout=15).strip()
-        assert run('--version') == f'{version} ({build[:7]})'
-        assert run('--build') == build
+        assert re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', build), f'expected clean Git commit hash in BUILD, got {build!r}'
+        actual_version = run('--version')
+        expected_version = f'{version} ({build[:7]})'
+        assert actual_version == expected_version, f'version mismatch: got {actual_version!r}, expected {expected_version!r} (BUILD={build!r})'
+        actual_build = run('--build')
+        assert actual_build == build, f'build mismatch: got {actual_build!r}, expected {build!r}'
         assert 'Usage: aelab' in run('--help')
         assert not home.exists()
         password = secrets.token_urlsafe(24)

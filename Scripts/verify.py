@@ -24,6 +24,7 @@ def plan(tier):
     runtime = [
         ['swift', 'build'], ['npm', 'run', 'build', '--prefix', 'Frontend'],
         *[[sys.executable, f'Scripts/tests/{name}.py'] for name in ['smoke', 'base-path-smoke', 'daemon-lifecycle-smoke']],
+        [sys.executable, 'Scripts/tests/base-path-smoke.py', '--yolo-fixture'],
     ]
     transports = runtime + [
         *[[sys.executable, f'Scripts/tests/{name}.py'] for name in ['ssh-fixture-smoke', 'daemon-smoke', 'terminal-files-smoke', 'tmux-pins-smoke']],
@@ -76,6 +77,8 @@ def main():
             env = dict(os.environ)
             if command[-1] == '--daemon-fixture':
                 command = command[:-1]; env['AELAB_TEST_DAEMON'] = '1'
+            elif command[-1] == '--yolo-fixture':
+                command = command[:-1]; env['AELAB_TEST_BROWSER_SCRIPT'] = 'yolo-browser-smoke.mjs'
             print('+ ' + ' '.join(command), flush=True)
             started = time.monotonic()
             with (directory / f'{index:02d}.log').open('w') as log:

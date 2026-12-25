@@ -3,13 +3,14 @@ import Foundation
 import Hummingbird
 import HTTPTypes
 
-func cookie(_ request: Request) -> String? {
-    request.headers[.cookie]?.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }.first(where: { $0.hasPrefix("aelab=") }).map { String($0.dropFirst(6)) }
+func cookie(_ request: Request, name: String = Authentication.defaultCookieName) -> String? {
+    let prefix = name + "="
+    return request.headers[.cookie]?.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }.first(where: { $0.hasPrefix(prefix) }).map { String($0.dropFirst(prefix.count)) }
 }
-func authorize(_ request: Request, auth: Authentication, origin: String, mutation: Bool = false, websocket: Bool = false) async throws -> LoginSession {
+func authorize(_ request: Request, auth: Authentication, origin: String, cookieName: String = Authentication.defaultCookieName, mutation: Bool = false, websocket: Bool = false) async throws -> LoginSession {
     if mutation || websocket { guard request.headers[.origin] == origin else { throw APIError(status: .forbidden, code: "origin_rejected", message: "Origin rejected") } }
     let session: LoginSession
-    do { session = try await auth.authorize(token: cookie(request)) }
+    do { session = try await auth.authorize(token: cookie(request, name: cookieName)) }
     catch { throw APIError(status: .unauthorized, code: "authentication_required", message: "Authentication required") }
     if mutation {
         guard let csrf = request.headers[HTTPField.Name("X-CSRF-Token")!], constantTimeEqual(Data(csrf.utf8), Data(session.csrf.utf8)) else { throw APIError(status: .forbidden, code: "csrf_required", message: "CSRF token required") }

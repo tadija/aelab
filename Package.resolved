@@ -1,5 +1,5 @@
 {
-  "originHash" : "1027e59229417c14c32604cb5600e7a2b67d6a8975daae971ac0e875c6188dec",
+  "originHash" : "014c1314aa871a2618cbfcf5da0a1bc8dee3cecc4cf8996ff5328dc71ec0ee72",
   "pins" : [
     {
       "identity" : "async-http-client",
@@ -249,8 +249,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/tadija/termspool.git",
       "state" : {
-        "revision" : "866b471969062e39c81acfc329e00029bcd9fa9a",
-        "version" : "0.1.0"
+        "revision" : "8917dc5cc5ed297ceb3dd4872cceecd260a51dd8",
+        "version" : "0.1.1"
       }
     }
   ],

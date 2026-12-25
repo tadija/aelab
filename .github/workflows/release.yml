@@ -52,6 +52,7 @@ jobs:
               swift:6.4-noble sh -ec '
                 apt-get update -qq
                 apt-get install -y --no-install-recommends python3
+                git config --system --add safe.directory /src
                 swift test
                 python3 -m unittest discover -s Scripts/tests -p "test_cli.py"
                 sh Scripts/package-release.sh "$PLATFORM"

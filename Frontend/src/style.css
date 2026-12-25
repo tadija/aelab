@@ -231,6 +231,15 @@ form .actions {
   margin-top: 20px;
 }
 
+form .actions .delete-action {
+  margin-right: auto;
+  color: #ffb6c1;
+}
+
+:root[data-theme=light] form .actions .delete-action {
+  color: #991b1b;
+}
+
 .login {
   max-width: 440px;
   margin: 12vh auto;
@@ -1190,9 +1199,27 @@ button:has(>.icon) {
   color: var(--accent);
 }
 
-.project-yolo-toggle[aria-pressed=true] {
+.yolo-toggle[aria-pressed=true] {
   background: var(--accent);
   color: var(--bg);
+  border-color: var(--accent);
+}
+
+.project-tools.yolo-active button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--accent) 75%, var(--border));
+}
+
+.project-tools.yolo-active button::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
 }
 
 .terminal-meta .label-chip {

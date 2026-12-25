@@ -30,4 +30,4 @@ Use a loopback/tunneled isolated server and disposable project/shell. Test curre
 | Pending | Real macOS GUI launchd user manager | Service procedure | NOT RUN | Disposable account required |
 | Pending | Safari / Firefox / physical mobile | Browser procedure | NOT RUN | Browser/device acceptance required |
 
-Automated local and scheduled fixture results are recorded in CI artifacts. Replace pending rows with observed versioned results when these procedures are actually performed.
+Automated local and CI fixture results are recorded in `.verification/` and CI artifacts. Replace pending rows with observed versioned results when these procedures are actually performed.

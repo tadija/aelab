@@ -7,7 +7,7 @@ if { [ "${1:-}" = --version ] || [ "${1:-}" = --build ]; } && [ "$#" -eq 1 ]; th
   exec /bin/sh "$root/Scripts/build-metadata.sh" "$1"
 fi
 
-if [ "${1:-}" = "--home" ] && { [ "${3:-}" = server ] || [ "${3:-}" = daemon ]; } && [ "${4:-}" != pair ] && [ "${4:-}" != pairing ]; then
+if [ "${1:-}" = "--home" ] && { [ "${3:-}" = server ] || [ "${3:-}" = dev ] || [ "${3:-}" = daemon ]; } && [ "${4:-}" != pair ] && [ "${4:-}" != pairing ]; then
   launch_home=$2
   operation=$3
   shift 3
@@ -18,37 +18,54 @@ case "${1:-}" in
     (cd "$root" && swift build -c release --product aelab)
     exec "$root/.build/release/aelab" "$@"
     ;;
-  server|daemon|install)
-    build_configuration=release
-    clean=false
+  server|dev|daemon|install)
     operation=$1
+    if [ "$operation" = dev ]; then build_configuration=debug; else build_configuration=release; fi
+    clean=false
+    has_home=false
+    has_port=false
     shift
     if [ "${1:-}" = --help ] || [ "${1:-}" = -h ]; then
-      printf '%s\n' 'Use ./.ae server [--configuration debug|release] [--home PATH] [--port PORT] [--service] [--clean]' '    ./.ae daemon [--configuration debug|release] [--home PATH] [--endpoint https://HOST:1984] [--bind ADDRESS] [--service] [--clean]' '    ./.ae install [--prefix PATH] [--clean]' 'Install copies the executable and dashboard; it starts nothing.'
+      printf '%s\n' \
+        'Use ./.ae server [--configuration debug|release] [--home PATH] [--port PORT] [--service] [--clean]' \
+        '    ./.ae dev [--configuration debug|release] [--home PATH] [--port PORT] [--clean]' \
+        '    ./.ae daemon [--configuration debug|release] [--home PATH] [--endpoint https://HOST:1984] [--bind ADDRESS] [--service] [--clean]' \
+        '    ./.ae install [--prefix PATH] [--clean]' \
+        'dev defaults to debug, port 2109 (or AELAB_PORT), and ./.dev-home (seeding config/aelab.json and daemon pairings from ~/.aelab on first run).' \
+        'Install copies the executable and dashboard; it starts nothing.'
       exit 0
     fi
+    validate_port() {
+      case "$1" in ''|*[!0-9]*) printf '%s\n' 'Invalid port' >&2; exit 1 ;; esac
+      if [ "${#1}" -gt 5 ] || [ "$1" -lt 1 ] || [ "$1" -gt 65535 ]; then printf '%s\n' 'Invalid port' >&2; exit 1; fi
+    }
     validate_options() {
       seen=' '
       while [ "$#" -gt 0 ]; do
         case "$seen" in *" $1 "*) printf '%s\n' "Duplicate option: $1" >&2; exit 1 ;; esac
         seen="$seen$1 "
         if [ "$1" = --clean ]; then clean=true; shift; continue; fi
-        if [ "$1" = --service ] && [ "$operation" != install ]; then shift; continue; fi
+        if [ "$1" = --service ] && [ "$operation" != install ] && [ "$operation" != dev ]; then shift; continue; fi
         if [ "$#" -lt 2 ] || [ -z "$2" ]; then printf '%s\n' 'An option value is missing' >&2; exit 1; fi
         case "$2" in --*) printf '%s\n' 'An option value is missing' >&2; exit 1 ;; esac
         case "$operation:$1" in
-          server:--home|daemon:--home|daemon:--endpoint|daemon:--bind|install:--prefix) ;;
-          server:--configuration|daemon:--configuration)
+          server:--home|dev:--home) has_home=true ;;
+          daemon:--home|daemon:--endpoint|daemon:--bind|install:--prefix) ;;
+          server:--configuration|dev:--configuration|daemon:--configuration)
             case "$2" in debug|release) build_configuration=$2 ;; *) printf '%s\n' 'Configuration must be debug or release' >&2; exit 1 ;; esac ;;
-          server:--port)
-            case "$2" in ''|*[!0-9]*) printf '%s\n' 'Invalid port' >&2; exit 1 ;; esac
-            if [ "${#2}" -gt 5 ] || [ "$2" -lt 1 ] || [ "$2" -gt 65535 ]; then printf '%s\n' 'Invalid port' >&2; exit 1; fi ;;
+          server:--port|dev:--port)
+            has_port=true
+            validate_port "$2" ;;
           *) printf '%s\n' "Unknown $operation option: $1; see ./.ae $operation --help" >&2; exit 1 ;;
         esac
         shift 2
       done
     }
     validate_options "$@"
+    if [ "$operation" = dev ] && [ "$has_port" = false ]; then
+      dev_port=${AELAB_PORT:-2109}
+      validate_port "$dev_port"
+    fi
     if [ "$clean" = true ]; then (cd "$root" && swift package clean); fi
     if [ "$operation" = daemon ]; then
       # No dashboard or Node needed on a daemon-only host.
@@ -56,7 +73,7 @@ case "${1:-}" in
     else
       (cd "$root" && python3 Scripts/generate-api.py && swift build -c "$build_configuration" && if [ "$clean" = true ]; then python3 Scripts/build-frontend.py --configuration "$build_configuration" --clean; else python3 Scripts/build-frontend.py --configuration "$build_configuration"; fi)
     fi
-    if [ "$operation" = server ]; then export AELAB_PUBLIC="${AELAB_PUBLIC:-$root/Frontend/dist}"; fi
+    if [ "$operation" = server ] || [ "$operation" = dev ]; then export AELAB_PUBLIC="${AELAB_PUBLIC:-$root/Frontend/dist}"; fi
     # Remove the wrapper-only build flag, retaining caller-relative paths and flag arguments.
     remaining=$#
     while [ "$remaining" -gt 0 ]; do
@@ -67,6 +84,39 @@ case "${1:-}" in
       if [ "$flag" != --configuration ]; then set -- "$@" "$flag" "$value"; fi
     done
     if [ "$operation" = install ]; then exec "$root/.build/release/aelab" install --source "$root" "$@"; fi
+    if [ "$operation" = dev ]; then
+      if [ "$has_home" = false ]; then
+        dev_home="$root/.dev-home"
+        if [ ! -e "$dev_home/config/aelab.json" ] && [ -f "${HOME:-}/.aelab/config/aelab.json" ]; then
+          (
+            umask 077
+            mkdir -p "$dev_home/config"
+            chmod 700 "$dev_home" "$dev_home/config"
+            cp "$HOME/.aelab/config/aelab.json" "$dev_home/config/aelab.json"
+            chmod 600 "$dev_home/config/aelab.json"
+          )
+        fi
+        if [ ! -e "$dev_home/state/daemons" ] && [ -d "${HOME:-}/.aelab/state/daemons" ]; then
+          (
+            umask 077
+            mkdir -p "$dev_home/state/daemons"
+            chmod 700 "$dev_home" "$dev_home/state" "$dev_home/state/daemons"
+            for daemon_file in "$HOME/.aelab/state/daemons"/*.json; do
+              [ -f "$daemon_file" ] && [ ! -L "$daemon_file" ] || continue
+              target="$dev_home/state/daemons/$(basename -- "$daemon_file")"
+              cp "$daemon_file" "$target"
+              chmod 600 "$target"
+            done
+          )
+        fi
+        set -- --home "$dev_home" "$@"
+      fi
+      if [ "$has_port" = false ]; then
+        set -- --port "$dev_port" "$@"
+      fi
+      export AELAB_COOKIE_NAME="${AELAB_COOKIE_NAME:-aelab_dev}"
+      exec "$root/.build/$build_configuration/aelab" server "$@"
+    fi
     exec "$root/.build/$build_configuration/aelab" "$operation" "$@"
     ;;
 

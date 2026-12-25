@@ -24,7 +24,7 @@
   import ProjectsSection from './ProjectsSection.svelte';
   import StatusBadge from './StatusBadge.svelte';
   import ConfigEditor from './ConfigEditor.svelte';
-  import { route, terminalURL, pinnedLaunch, nameID, identify, definitionPayload, hostLocation, launchdState, serviceDiscoveryMessage, discoveryMatchesStatus, discoveryMatchesSearch, validTint, type PinnedSession, type ToolInventory, type Host, type Project, type Service, type Tool, type Snapshot, type Config, type Observation, type Result, type Launch, type Discovery } from './model';
+  import { route, terminalURL, pinnedLaunch, nameID, identify, definitionPayload, hostLocation, launchdState, serviceDiscoveryMessage, discoveryMatchesStatus, discoveryMatchesSearch, validTint, shortBuild, type PinnedSession, type ToolInventory, type Host, type Project, type Service, type Tool, type Snapshot, type Config, type Observation, type Result, type Launch, type Discovery } from './model';
   const initialLock = storedLock();
   let matrixActive = $state(!!initialLock), matrixFontSize = $state(initialLock?.fontSize ?? 20);
   let lockAppearance = $state<LockAppearance>(initialLock ?? { foreground: '#2dd4bf', background: '#15191d', theme: 'dark', fontSize: 20 });
@@ -43,7 +43,7 @@
     authGeneration++; requests.invalidate(); configuration.reset(); refreshQueue.invalidate();
     pendingToolRefresh.clear();
     for (const key of Object.keys(refreshedAt)) delete refreshedAt[key];
-    authenticated = false; csrf = ''; snapshot = undefined; error = '';
+    authenticated = false; csrf = ''; snapshot = undefined; error = ''; yolo = false;
     observations = {}; pinnedShells = {}; temporaryShells = {};
     toolInventories = {}; sectionState = {};
     pending = {}; discovering = {}; enablePending = {};
@@ -51,7 +51,7 @@
     launchMenu = false; directoryChoice = undefined; busyAction = '';
   }
   let enablePending = $state<Record<string, boolean>>({});
-  let projectYolo = $state<Record<string, boolean>>({});
+  let yolo = $state(false);
   let shellFilters = $state<Record<string, 'all' | 'pinned' | 'tmux' | 'open'>>({});
   let temporaryShells = $state<Record<string, PinnedSession[]>>({});
   let pinnedShells = $state<Record<string, PinnedSession[]>>({});
@@ -265,18 +265,19 @@
       });
     } catch (e) { reportError(e); } finally { reordering = false; }
   }
-  async function remove(kind: 'hosts' | 'projects' | 'services' | 'tools', id: string) {
+  async function remove(kind: 'hosts' | 'projects' | 'services' | 'tools', id: string): Promise<boolean> {
     const shared = kind === 'tools';
-    if (shared && host?.transport !== 'local') return;
-    if (shared && !confirm(`Delete this shared tool definition from all hosts? Files and running programs are kept. Use Discovery to disable it only on one host.`)) return;
-    if (!shared && !confirm(kind === 'hosts' ? `Delete host “${id}” and its projects, services and enabled selections? Running programs are not stopped.` : `Delete ${kind} entry “${id}”? This changes configuration only.`)) return;
+    if (shared && host?.transport !== 'local') return false;
+    if (shared && !confirm(`Delete this shared tool definition from all hosts? Files and running programs are kept. Use Discovery to disable it only on one host.`)) return false;
+    if (!shared && !confirm(kind === 'hosts' ? `Delete host “${id}” and its projects, services and enabled selections? Running programs are not stopped.` : `Delete ${kind} entry “${id}”? This changes configuration only.`)) return false;
     try {
       const updated = structuredClone($state.snapshot(snapshot!.config));
       const rows = (kind === 'hosts' ? updated.hosts : shared ? updated.tools : updated.hosts.find(h => h.id === selected)![kind]) as { id: string }[]; const index = rows.findIndex(x => x.id === id); if (index < 0) throw new Error("Entry no longer exists"); rows.splice(index, 1);
       if (shared) for (const h of updated.hosts) h.tools = h.tools.filter(value => value !== id);
       await save(updated);
       if (kind === "hosts" && selected === id) choose('');
-    } catch (e) { reportError(e); }
+      return true;
+    } catch (e) { reportError(e); return false; }
   }
   async function serviceAction(service: Service, operation: string) {
     if (!['status', 'logs'].includes(operation) && !confirm(`${operation} ${service.provider} ${service.target} on ${host?.name}?`)) return;
@@ -292,7 +293,8 @@
   function open(launch: Omit<Launch, 'host'>) {
     window.open(terminalURL({ ...launch, host: selected }), '_blank', 'noopener');
   }
-  function openTool(tool: Tool, yolo = false, alt = false) {
+  function openTool(tool: Tool, alt = false) {
+    if (yolo && tool.yoloArguments === undefined) return;
     if (tool.directory) open({ tool: tool.id, yolo, alt });
     else directoryChoice = { host: selected, tool, yolo, alt };
   }
@@ -372,7 +374,7 @@
 {:else}
   <main class="dashboard">
     <div class="dashboard-content">
-    <header class="topbar"><div class="brand"><button class="tint-trigger" title="Screensaver" aria-label="Screensaver" onclick={startScreensaver}><Logo /></button><h1><a href={appPath('/')} onclick={(e) => { e.preventDefault(); choose(''); }}>aelab</a></h1></div>{#if host}<div class="host-launch"><span class="host-identity">{#if observation?.platform}<small class="host-platform label-chip">{observation.platform}</small>{/if}<button class="label-chip" title="Edit host" onclick={() => { launchMenu = false; form = { kind: 'hosts', existing: host }; }}>{observation?.hostname ?? (pending[selected] ? 'loading...' : 'Hostname unavailable')}</button></span><div class="launch-menu" bind:this={launchContainer}><button aria-label="Host launch menu" aria-expanded={launchMenu} onclick={() => launchMenu = !launchMenu}>+</button>{#if launchMenu}<div class="launch-options"><button onclick={() => { launchMenu = false; open({}); }}>Shell</button><button onclick={() => { launchMenu = false; open({ persistent: true }); }}>tmux</button>{#if tools.some(t => t.yoloArguments)}<hr /><small>YOLO tools</small>{#each tools.filter(t => t.yoloArguments) as tool}<button disabled={!tool.directory && !observation?.home} class:alt-launch={altHeld && tool.altArguments !== undefined} onclick={event => { launchMenu = false; openTool(tool, true, event.altKey && tool.altArguments !== undefined); }}>{tool.name}{#if altHeld && tool.altArguments !== undefined}<span class="alt-label">ALT</span>{/if}</button>{/each}{/if}</div>{/if}</div></div>{/if}<div class="actions"><button onclick={toggleTheme} aria-label="Toggle theme" title="Theme">◐</button><button aria-label="Configuration" title="Configuration" onclick={() => editorOpen = true}><Icon name="settings" /></button><button bind:this={lockLauncher} aria-label="Lock" title="Lock" onclick={lock}><Icon name="lock" /></button><button aria-label="Sign out" title="Exit" onclick={logout}><Icon name="logout" /></button></div></header>
+    <header class="topbar"><div class="brand"><button class="tint-trigger" title="Screensaver" aria-label="Screensaver" onclick={startScreensaver}><Logo /></button><h1><a href={appPath('/')} onclick={(e) => { e.preventDefault(); choose(''); }}>aelab</a></h1></div>{#if host}<div class="host-launch"><span class="host-identity">{#if observation?.platform}<small class="host-platform label-chip">{observation.platform}</small>{/if}<button class="label-chip" title="Edit host" onclick={() => { launchMenu = false; form = { kind: 'hosts', existing: host }; }}>{observation?.hostname ?? (pending[selected] ? 'loading...' : 'Hostname unavailable')}</button></span><div class="launch-menu" bind:this={launchContainer}><button aria-label="Host launch menu" aria-expanded={launchMenu} onclick={() => launchMenu = !launchMenu}>+</button>{#if launchMenu}<div class="launch-options"><button onclick={() => { launchMenu = false; open({}); }}>Shell</button><button onclick={() => { launchMenu = false; open({ persistent: true }); }}>tmux</button>{#if tools.some(t => !yolo || t.yoloArguments !== undefined)}<hr /><small>Tools</small>{#each tools.filter(t => !yolo || t.yoloArguments !== undefined) as tool}<button disabled={!tool.directory && !observation?.home} class:alt-launch={altHeld && tool.altArguments !== undefined} onclick={event => { launchMenu = false; openTool(tool, event.altKey && tool.altArguments !== undefined); }}>{tool.name}{#if altHeld && tool.altArguments !== undefined}<span class="alt-label">ALT</span>{/if}</button>{/each}{/if}</div>{/if}</div><button class="yolo-toggle" aria-label="YOLO mode" title="YOLO mode for new sessions" aria-pressed={yolo} onclick={() => yolo = !yolo}>YOLO</button></div>{/if}<div class="actions"><button onclick={toggleTheme} aria-label="Toggle theme" title="Theme">◐</button><button aria-label="Configuration" title="Configuration" onclick={() => editorOpen = true}><Icon name="settings" /></button><button bind:this={lockLauncher} aria-label="Lock" title="Lock" onclick={lock}><Icon name="lock" /></button><button aria-label="Sign out" title="Exit" onclick={logout}><Icon name="logout" /></button></div></header>
 
 
     {#if error}<p class="error" role="alert">{error} <button onclick={() => error = ''}>×</button></p>{/if}
@@ -385,10 +387,9 @@
         {#if !(config?.hosts ?? []).some(h => pinnedShells[h.id]?.length)}<p class="muted">No pinned shells. Pin a terminal on any host to find it here.</p>{/if}
       </Section>
     {:else if host}
-      <ProjectsSection {host} {tools} {altHeld} branches={observation?.projectBranches} expanded={sectionState[selected]?.projects ?? true} toggle={value => toggleSection('projects', value)} edit={existing => form = { kind: 'projects', existing }} remove={id => remove('projects', id)} move={(id, target) => reorderRows('projects', id, target)} {reordering} {open} bind:yolo={projectYolo} />
+      <ProjectsSection {host} {tools} {altHeld} branches={observation?.projectBranches} expanded={sectionState[selected]?.projects ?? true} toggle={value => toggleSection('projects', value)} edit={existing => form = { kind: 'projects', existing }} remove={id => remove('projects', id)} move={(id, target) => reorderRows('projects', id, target)} {reordering} {open} {yolo} />
       <Section title="TOOLS" expanded={sectionState[selected]?.tools ?? true} onToggle={value => toggleSection('tools', value)}>{#snippet actions()}<button aria-label="Add tool" onclick={() => form = { kind: 'tools' }}>+</button><button aria-label="Discovery tools" title="All tools" aria-pressed={showingDiscovery('tools')} onclick={() => toggleDiscovery('tools')}><Icon name="filter" /></button>{#if showingDiscovery('tools')}<button aria-label="Refresh tools" title="Refresh" disabled={discovering[selected]} onclick={() => discoverTools(selected, true)}><Icon name="reload" /></button>{/if}{/snippet}
-        <ul use:sortable={{ group: 'tools', move: (id, target) => { void reorderRows('tools', id, target); } }}>{#each showingDiscovery('tools') ? config?.tools ?? [] : tools as t (t.id)}<li class="managed-row" data-reorder-id={t.id}><div class="managed-content"><a class="row-title" class:alt-launch={altHeld && t.altArguments !== undefined} href={terminalURL({host: selected, tool: t.id, alt: altHeld && t.altArguments !== undefined})} aria-disabled={!host.tools.includes(t.id) || toolState(t) !== 'installed'} onclick={event => { event.preventDefault(); if (host.tools.includes(t.id) && toolState(t) === 'installed') openTool(t, false, event.altKey && t.altArguments !== undefined); }} target="_blank" rel="noreferrer">{t.name}{#if altHeld && t.altArguments !== undefined}<span class="alt-label">ALT</span>{/if}</a><small><PathLabel path={toolDiscovery(t)?.path ?? t.executable} /></small>{#if toolDiscovery(t)?.error}<p class="error">{toolDiscovery(t)?.error}</p>{/if}</div><div class="actions managed-actions">
-          {#if t.yoloArguments && host.tools.includes(t.id)}<button disabled={!t.directory && !observation?.home} class:alt-launch={altHeld && t.altArguments !== undefined} onclick={event => openTool(t, true, event.altKey && t.altArguments !== undefined)}>YOLO{#if altHeld && t.altArguments !== undefined}<span class="alt-label">ALT</span>{/if}</button>{/if}
+        <ul use:sortable={{ group: 'tools', move: (id, target) => { void reorderRows('tools', id, target); } }}>{#each showingDiscovery('tools') ? config?.tools ?? [] : tools as t (t.id)}<li class="managed-row" data-reorder-id={t.id}><div class="managed-content"><a class="row-title" class:alt-launch={altHeld && t.altArguments !== undefined} href={terminalURL({host: selected, tool: t.id, yolo, alt: altHeld && t.altArguments !== undefined})} aria-disabled={!host.tools.includes(t.id) || toolState(t) !== 'installed' || (yolo && t.yoloArguments === undefined)} onclick={event => { event.preventDefault(); if (host.tools.includes(t.id) && toolState(t) === 'installed') openTool(t, event.altKey && t.altArguments !== undefined); }} target="_blank" rel="noreferrer">{t.name}{#if altHeld && t.altArguments !== undefined}<span class="alt-label">ALT</span>{/if}</a><small><PathLabel path={toolDiscovery(t)?.path ?? t.executable} /></small>{#if toolDiscovery(t)?.error}<p class="error">{toolDiscovery(t)?.error}</p>{/if}</div><div class="actions managed-actions">
           <button aria-label="Edit" title="Edit global tool" onclick={() => form = { kind: 'tools', existing: t }}><Icon name="edit" /></button>{#if host.transport === 'local' && !showingDiscovery('tools')}<button aria-label="Delete tool definition" title="Delete shared definition" onclick={() => remove('tools', t.id)}><Icon name="close" /></button>{:else}<button class="selection-toggle" aria-label={`${host.tools.includes(t.id) ? 'Disable' : 'Enable'} tool ${t.name}`} aria-pressed={host.tools.includes(t.id)} title={host.tools.includes(t.id) ? 'Disable on this host' : 'Enable on this host'} disabled={enablePending[`${selected}:tools:${t.id}`] || (!host.tools.includes(t.id) && toolState(t) !== 'installed')} onclick={() => toggleTool(t.id)}><Icon name={host.tools.includes(t.id) && !showingDiscovery('tools') ? 'close' : 'validate'} /></button>{/if}</div><div class="managed-status"><StatusBadge state={toolState(t)} showInstalled={showingDiscovery('tools')} /></div><Reorder id={t.id} name={t.name} group={'tools'} rows={showingDiscovery('tools') ? config?.tools ?? [] : tools} disabled={reordering} move={(id, target) => { void reorderRows('tools', id, target); }} /></li>{/each}</ul>
 
       </Section>
@@ -397,10 +398,10 @@
       </Section>
     {:else}<p>Unknown configured host.</p>{/if}
     </div>
-    <footer class="muted"><a href={appPath('/')} onclick={(e) => { e.preventDefault(); choose(''); }}>aelab</a>{#if version}<span class="release-version" aria-label="Version" title={`Build ${build}`}>{version} ({build.slice(0, 7)})</span>{/if}<span aria-hidden="true">·</span><span>one central instance</span><span aria-hidden="true">·</span><span>local / SSH / daemon execution</span><span aria-hidden="true">·</span><span>files are the source of truth</span><span aria-hidden="true">·</span><a href={appPath('/api/docs')} target="_blank" rel="noreferrer">API</a></footer>
+    <footer class="muted"><a href={appPath('/')} onclick={(e) => { e.preventDefault(); choose(''); }}>aelab</a>{#if version}<span class="release-version" aria-label="Version" title={`Build ${build}`}>{version} ({shortBuild(build)})</span>{/if}<span aria-hidden="true">·</span><span>one central instance</span><span aria-hidden="true">·</span><span>local / SSH / daemon execution</span><span aria-hidden="true">·</span><span>files are the source of truth</span><span aria-hidden="true">·</span><a href={appPath('/api/docs')} target="_blank" rel="noreferrer">API</a></footer>
   </main>
 {/if}
-{#if form && snapshot}{#key form}<ConfigForm platform={observation?.platform} {request} {snapshot} kind={form.kind} existing={form.existing} host={selected} initialTint={form.kind === 'hosts' ? tintFor(form.existing as Host | undefined) : undefined} {save} prepareProject={project => request(`/api/hosts/${selected}/projects`, 'POST', definitionPayload(project)).then(() => {})} close={() => form = undefined} />{/key}{/if}
+{#if form && snapshot}{@const removeHostID = form.kind === 'hosts' ? form.existing?.id : undefined}{#key form}<ConfigForm platform={observation?.platform} {request} {snapshot} kind={form.kind} existing={form.existing} host={selected} initialTint={form.kind === 'hosts' ? tintFor(form.existing as Host | undefined) : undefined} {save} remove={removeHostID ? () => remove('hosts', removeHostID) : undefined} prepareProject={project => request(`/api/hosts/${selected}/projects`, 'POST', definitionPayload(project)).then(() => {})} close={() => form = undefined} />{/key}{/if}
 {#if log}<div class="overlay" role="presentation"><div class="dialog logs" role="dialog" tabindex="-1" aria-modal="true" aria-label={log.title}><h2>{log.title}</h2><pre>{log.content || '(no output)'}</pre><button onclick={() => log = undefined}>Close</button></div></div>{/if}
 
 {#if editorOpen && authenticated}<ConfigEditor {request} close={() => editorOpen = false} saved={async () => { await refreshConfig(); if (!parsed.terminal) await loadSections(); if (selected && !config?.hosts.some(h => h.id === selected)) choose(''); else if (selected && !parsed.terminal) await refresh(selected); }} />{/if}

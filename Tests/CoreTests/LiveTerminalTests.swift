@@ -1,10 +1,37 @@
 import Foundation
 import Testing
+#if os(Linux)
+import Glibc
+#else
+import Darwin
+#endif
 @testable import Core
+
+@Test func terminalChildrenDoNotInheritServerDescriptors() async throws {
+    // Deliberately inheritable, as with the server socket that caused restart failures.
+    let descriptor = fcntl(STDOUT_FILENO, F_DUPFD, 200)
+    #expect(descriptor >= 200)
+    guard descriptor >= 200 else { return }
+    defer { _ = close(descriptor) }
+    #expect(fcntl(descriptor, F_SETFD, 0) == 0)
+    let pty = try TerminalPTY(host: Host(name: "local", transport: .local),
+        script: "if test -e /dev/fd/\(descriptor); then printf LEAKED; else printf CLOSED; fi; read hold",
+        execution: HostExecution())
+    defer { pty.closeSession() }
+    var output = Data()
+    while let chunk = await pty.readChunk() {
+        output.append(chunk)
+        let text = String(decoding: output, as: UTF8.self)
+        if text.contains("CLOSED") || text.contains("LEAKED") { break }
+    }
+    #expect(String(decoding: output, as: UTF8.self).contains("CLOSED"))
+    #expect(!String(decoding: output, as: UTF8.self).contains("LEAKED"))
+    #expect(fcntl(descriptor, F_GETFD) >= 0)
+}
 
 @Test func pasteWaitsForPTYInputCapacity() async throws {
     let pty = try TerminalPTY(host: Host(name: "local", transport: .local),
-        script: "stty -echo -icanon min 1 time 0; printf READY; sleep 1; head -c 65536 | wc -c",
+        script: "stty -echo -icanon min 1 time 0; printf READY; sleep 1; head -c 65536 | wc -c; printf DONE; read hold",
         execution: HostExecution())
     defer { pty.closeSession() }
     var output = Data()
@@ -14,7 +41,10 @@ import Testing
     }
     // Exceeds the PTY queue while the child is deliberately not reading.
     let writer = Task.detached { try pty.input(Data(repeating: 120, count: 65536)) }
-    while let chunk = await pty.readChunk() { output.append(chunk) }
+    while let chunk = await pty.readChunk() {
+        output.append(chunk)
+        if String(decoding: output, as: UTF8.self).contains("DONE") { break }
+    }
     try await writer.value
     #expect(String(decoding: output, as: UTF8.self).contains("65536"))
 }
@@ -47,13 +77,17 @@ private func terminal(owner: String = "owner", host: String = "local", script: S
 @Test func terminalReplayIsBoundedAndRevocationClosesPins() async throws {
     let registry = TerminalRegistry(); let live = try terminal(script: "head -c 300000 /dev/zero; printf READY; read hold")
     try await registry.register(live)
-    let (id, stream, _) = try await live.subscribe(); await live.start()
-    var received = Data(); var input = stream.makeAsyncIterator()
-    while let chunk = await input.next() { received.append(chunk); if received.suffix(5) == Data("READY".utf8) { break } }
-    #expect(received.count >= 300005)
-    try await registry.setPinned(live, value: true); await live.detach(id)
-    let (_, _, buffered) = try await live.subscribe()
-    #expect(buffered.count <= 262144); #expect(buffered.suffix(5) == Data("READY".utf8))
+    // Pin before starting so a burst of >64 PTY chunks never triggers slow-consumer eviction
+    // and closes the unpinned terminal under CI CPU contention.
+    try await registry.setPinned(live, value: true); await live.start()
+    var buffered = Data()
+    let deadline = ContinuousClock.now + .seconds(15)
+    while ContinuousClock.now < deadline {
+        let (id, _, snapshot) = try await live.subscribe(); await live.detach(id)
+        if snapshot.suffix(5) == Data("READY".utf8) { buffered = snapshot; break }
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(buffered.count == 262_144); #expect(buffered.suffix(5) == Data("READY".utf8))
     try await registry.reap { _ in false }
     #expect(await live.ended); #expect(await registry.pinned(host: "local", owner: "owner").isEmpty)
 }

@@ -7,17 +7,18 @@ struct TerminalWebSocket: Sendable {
     let store: ConfigStore
     let auth: Authentication
     let origin: String
+    let cookieName: String
     let operations: Operations
     let terminals: TerminalRegistry
 
     func register(on router: Router<BasicWebSocketRequestContext>) {
         router.ws("/ws/terminals/{ticket}") { request, _ in
-            do { _ = try await authorize(request, auth: auth, origin: origin, websocket: true); return .upgrade() }
+            do { _ = try await authorize(request, auth: auth, origin: origin, cookieName: cookieName, websocket: true); return .upgrade() }
             catch { return .dontUpgrade }
         } onUpgrade: { inbound, outbound, context in
             var live: LiveTerminal?; var subscription: UUID?; var acquired = false
             do {
-                let session = try await authorize(context.request, auth: auth, origin: origin, websocket: true)
+                let session = try await authorize(context.request, auth: auth, origin: origin, cookieName: cookieName, websocket: true)
                 let ticket = String(context.request.uri.path.split(separator: "/").last ?? "")
                 let launch = try await terminals.consume(ticket, owner: session.token); acquired = true
                 let config = try await store.read().config

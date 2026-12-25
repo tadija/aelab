@@ -6,7 +6,7 @@
   import ServiceForm from './ServiceForm.svelte';
   import ToolForm from './ToolForm.svelte';
   type Definition = Host | Project | Service | Tool;
-  let { snapshot, kind, existing, host, save, prepareProject, close, initialTint, request, platform }: { snapshot: Snapshot; kind: EntityKind; existing?: Definition; host: string; save: (config: Config, revision: string) => Promise<void>; prepareProject: (project: Project) => Promise<void>; close: () => void; initialTint?: string; request: <T>(path: string) => Promise<T>; platform?: string } = $props();
+  let { snapshot, kind, existing, host, save, remove, prepareProject, close, initialTint, request, platform }: { snapshot: Snapshot; kind: EntityKind; existing?: Definition; host: string; save: (config: Config, revision: string) => Promise<void>; remove?: () => Promise<boolean>; prepareProject: (project: Project) => Promise<void>; close: () => void; initialTint?: string; request: <T>(path: string) => Promise<T>; platform?: string } = $props();
   const revision = untrack(() => snapshot.revision), seed = untrack(() => existing);
   async function commit(item: Definition) {
     const config = structuredClone($state.snapshot(snapshot.config));
@@ -21,7 +21,7 @@
     await save(config, revision); close();
   }
 </script>
-{#if kind === 'hosts'}<HostForm existing={existing as Host | undefined} {initialTint} {commit} {close} />
+{#if kind === 'hosts'}<HostForm existing={existing as Host | undefined} {initialTint} {commit} {remove} {close} />
 {:else if kind === 'projects'}<ProjectForm existing={existing as Project | undefined} {host} {request} {commit} {close} />
 {:else if kind === 'services'}<ServiceForm existing={existing as Service | undefined} {host} {request} {platform} {commit} {close} />
 {:else}<ToolForm existing={existing as Tool | undefined} {host} {request} {commit} {close} />

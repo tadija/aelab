@@ -3,7 +3,7 @@ import PackageDescription
 let package = Package(name: "aelab", platforms: [.macOS(.v14)], products: [
  .executable(name: "aelab", targets: ["Cli"])
 ], dependencies: [
- .package(url: "https://github.com/tadija/termspool.git", .upToNextMinor(from: "0.1.0")),
+ .package(url: "https://github.com/tadija/termspool.git", .upToNextMinor(from: "0.1.1")),
  .package(url: "https://github.com/hummingbird-project/hummingbird.git", from: "2.14.0"),
  .package(url: "https://github.com/hummingbird-project/hummingbird-websocket.git", from: "2.5.0"),
  .package(url: "https://github.com/apple/swift-crypto.git", from: "3.0.0"),

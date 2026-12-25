@@ -31,7 +31,7 @@ class RepositoryLauncherTests(unittest.TestCase):
         for configuration in ['debug', 'release']:
             binary = self.repo/f'.build/{configuration}/aelab'
             binary.parent.mkdir(parents=True)
-            binary.write_text('#!/usr/bin/env python3\nimport json,os,sys\nprint(json.dumps(dict(args=sys.argv[1:],cwd=os.getcwd())))\n')
+            binary.write_text('#!/usr/bin/env python3\nimport json,os,sys\nprint(json.dumps(dict(args=sys.argv[1:],cwd=os.getcwd(),cookie=os.environ.get("AELAB_COOKIE_NAME"))))\n')
             binary.chmod(0o755)
         commands = self.root/'commands'; commands.mkdir()
         for name in ['swift', 'npm']:
@@ -49,7 +49,7 @@ class RepositoryLauncherTests(unittest.TestCase):
     def test_service_and_configuration_flags_keep_caller_relative_paths(self):
         for role in ['server', 'daemon']:
             result = self.launch(role, '--service', '--configuration', 'debug', '--home', 'private home')
-            self.assertEqual(result, dict(args=[role, '--service', '--home', 'private home'], cwd=str(self.root)))
+            self.assertEqual(result, dict(args=[role, '--service', '--home', 'private home'], cwd=str(self.root), cookie=None))
         lines = self.log.read_text().splitlines()
         self.assertEqual(lines[-1:], ['swift|build -c debug --product aelab'])
         self.assertEqual(sum(line.startswith('npm|') for line in lines), 2)
@@ -125,9 +125,59 @@ class RepositoryLauncherTests(unittest.TestCase):
         self.assertFalse(self.log.exists())
 
     def test_invalid_options_fail_before_building_or_starting(self):
-        for args in [('server', '--unknown', 'value'), ('server', '--port', '0'), ('server', '--port', '65536'), ('server', '--configuration', 'fast'), ('daemon', '--port', '1984'), ('daemon', '--service', '--service'), ('install', '--service'), ('server', '--home', '--service'), ('install', '--clean', '--clean'), ('server', '--clean', '--port', 'invalid')]:
+        for args in [('server', '--unknown', 'value'), ('server', '--port', '0'), ('server', '--port', '65536'), ('server', '--configuration', 'fast'), ('dev', '--service'), ('dev', '--port', '0'), ('dev', '--configuration', 'fast'), ('daemon', '--port', '1984'), ('daemon', '--service', '--service'), ('install', '--service'), ('server', '--home', '--service'), ('install', '--clean', '--clean'), ('server', '--clean', '--port', 'invalid')]:
             self.launch(*args, success=False)
         self.assertFalse(self.log.exists())
+
+    def test_dev_defaults_to_debug_dev_home_seeding_and_port_override(self):
+        fake_home = self.root/'user-home'
+        source_config = fake_home/'.aelab/config/aelab.json'
+        source_config.parent.mkdir(parents=True)
+        source_config.write_text('{"version":1,"hosts":[{"name":"Lab","transport":"local"}]}\n')
+        source_daemon = fake_home/'.aelab/state/daemons/10964015-af0c-4d21-b3ab-8e511f67cf5b.json'
+        source_daemon.parent.mkdir(parents=True)
+        source_daemon.write_text('{"endpoint":"https://lab.example:1984","token":"secret"}\n')
+        self.env['HOME'] = str(fake_home)
+        self.env.pop('AELAB_PORT', None)
+        self.env.pop('AELAB_COOKIE_NAME', None)
+
+        result = self.launch('dev')
+        dev_home = self.repo/'.dev-home'
+        seeded = dev_home/'config/aelab.json'
+        seeded_daemon = dev_home/'state/daemons/10964015-af0c-4d21-b3ab-8e511f67cf5b.json'
+        self.assertEqual(result['args'], ['server', '--port', '2109', '--home', str(dev_home)])
+        self.assertEqual(result['cookie'], 'aelab_dev')
+        self.assertEqual(self.commands()[0], 'swift|build -c debug')
+        self.assertEqual(seeded.read_text(), source_config.read_text())
+        self.assertEqual(seeded.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(seeded_daemon.read_text(), source_daemon.read_text())
+        self.assertEqual(seeded_daemon.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(dev_home.stat().st_mode & 0o777, 0o700)
+        self.assertEqual((dev_home/'state/daemons').stat().st_mode & 0o777, 0o700)
+
+        # Subsequent dev runs preserve local edits in .dev-home config and daemon pairings.
+        seeded.write_text('{"version":1,"hosts":[{"name":"Edited","transport":"local"}]}\n')
+        seeded_daemon.write_text('{"endpoint":"https://edited.example:1984","token":"local"}\n')
+        self.env['AELAB_PORT'] = '2110'
+        self.env['AELAB_COOKIE_NAME'] = 'aelab_custom'
+        result = self.launch('dev')
+        self.assertEqual(result['args'], ['server', '--port', '2110', '--home', str(dev_home)])
+        self.assertEqual(result['cookie'], 'aelab_custom')
+        self.assertEqual(seeded.read_text(), '{"version":1,"hosts":[{"name":"Edited","transport":"local"}]}\n')
+        self.assertEqual(seeded_daemon.read_text(), '{"endpoint":"https://edited.example:1984","token":"local"}\n')
+
+        # Explicit --home and --port override defaults without seeding the custom home.
+        custom_home = self.root/'custom-dev-home'
+        result = self.launch('dev', '--home', str(custom_home), '--port', '2111')
+        self.assertEqual(result['args'], ['server', '--home', str(custom_home), '--port', '2111'])
+        self.assertFalse((custom_home/'config/aelab.json').exists())
+        self.assertFalse((custom_home/'state/daemons').exists())
+
+        # Invalid AELAB_PORT fails before building.
+        before = len(self.commands())
+        self.env['AELAB_PORT'] = 'invalid'
+        self.launch('dev', success=False)
+        self.assertEqual(len(self.commands()), before)
 
     def test_pairing_delegates_to_the_cli_and_install_starts_nothing_itself(self):
         result = self.launch('pairing', '--home', 'private home', '--output', 'pairing.json')

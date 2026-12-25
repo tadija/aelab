@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { route, terminalName, terminalTabTitle, terminalURL, shouldCopy, prefixBytes, discoveryMatchesStatus, validTint, nameID, sourceName, hostSourceName, identifyConfig, configurationPayload, renameToolReferences, tmuxSessionMessage, serviceDiscoveryMessage, launchdState } from './model';
+import { route, terminalName, terminalTabTitle, terminalURL, shouldCopy, prefixBytes, discoveryMatchesStatus, validTint, shortBuild, nameID, sourceName, hostSourceName, identifyConfig, configurationPayload, renameToolReferences, tmuxSessionMessage, serviceDiscoveryMessage, launchdState } from './model';
 describe('terminal UX boundaries', () => {
  it('requires host-aware tmux deep links', () => { expect(route('/hosts/a/projects/main/')).toMatchObject({host:'a',project:'main',terminal:true}); expect(route('/hosts/a/tty/tmux/saved/')).toMatchObject({host:'a',terminal:true,session:'saved'}); expect(route('/tty/tmux/saved/')).toMatchObject({host:undefined,terminal:false}); });
  it('preserves project/tool combinations in launch URLs', () => { const url = terminalURL({host:'b',project:'p',tool:'t',persistent:true}); expect(url).toContain('/hosts/b/tty/'); expect(url).toContain('project=p'); expect(url).toContain('tool=t'); });
@@ -19,6 +19,11 @@ it('filters native discovery states with running as the default', () => {
 });
 it('accepts only valid persisted host tint colors', () => {
  expect(validTint('#c75b39')).toBe('#c75b39'); expect(validTint('red')).toBeUndefined(); expect(validTint(null)).toBeUndefined();
+});
+it('shortens commit hashes while preserving dirty dev build suffixes', () => {
+ expect(shortBuild('67b1a74c9ace3ee35f492ff9481b262738f94b9c')).toBe('67b1a74');
+ expect(shortBuild('67b1a74c9ace3ee35f492ff9481b262738f94b9c-dirty.a1b2c3d')).toBe('67b1a74-dirty.a1b2c3d');
+ expect(shortBuild('unknown')).toBe('unknown');
 });
 
 it('derives URL identity only from the name', () => {

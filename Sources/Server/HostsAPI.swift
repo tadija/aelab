@@ -6,12 +6,13 @@ struct HostsAPI: Sendable {
     let store: ConfigStore
     let auth: Authentication
     let origin: String
+    let cookieName: String
     let operations: Operations
     let terminals: TerminalRegistry
 
     private func handle(_ request: Request, mutation: Bool = false, operation: @Sendable (LoginSession) async throws -> Response) async -> Response {
         do {
-            let session = try await authorize(request, auth: auth, origin: origin, mutation: mutation)
+            let session = try await authorize(request, auth: auth, origin: origin, cookieName: cookieName, mutation: mutation)
             return try await operation(session)
         } catch { return failure(error) }
     }

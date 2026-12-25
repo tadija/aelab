@@ -38,13 +38,14 @@ try {
   await expect(page.locator('footer a').last()).toHaveAttribute('href', base + '/api/docs');
   const session = await (await context.request.get(origin + base + '/api/auth/session')).json();
   const specification = await (await context.request.get(origin + base + '/api/docs/openapi.json')).json();
-  await expect(page.getByLabel('Version', { exact: true })).toHaveText(`${session.version} (${session.build.slice(0, 7)})`);
+  const shortBuild = session.build.replace(/^([0-9a-f]{7})[0-9a-f]+/, '$1');
+  await expect(page.getByLabel('Version', { exact: true })).toHaveText(`${session.version} (${shortBuild})`);
   expect(session.version).toMatch(/^\d+\.\d+\.\d+/);
   expect(specification.info.version).toBe(session.version);
   expect(specification.info['x-build']).toBe(session.build);
   await expect(page.getByLabel('Version', { exact: true })).toHaveAttribute('title', `Build ${session.build}`);
   await page.reload();
-  await expect(page.getByLabel('Version', { exact: true })).toHaveText(`${session.version} (${session.build.slice(0, 7)})`);
+  await expect(page.getByLabel('Version', { exact: true })).toHaveText(`${session.version} (${shortBuild})`);
   // A valid ticket belongs to its issuing login, even for the same administrator.
   const ticketResponse = await context.request.post(origin + base + '/api/hosts/local/terminal-tickets', {
     data: { persistent: false }, headers: { Origin: origin, 'X-CSRF-Token': session.csrf },

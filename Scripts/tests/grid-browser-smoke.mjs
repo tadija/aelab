@@ -168,6 +168,7 @@ try {
   expect(platform.x).toBeLessThan(hostnameBox.x); expect(hostnameBox.x).toBeLessThan(launch.x);
   await hostname.click();
   await expect(page.getByRole('dialog', { name: 'Configure host', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await header.getByRole('button', { name: 'Host launch menu' }).click();
   await expect(header.getByRole('button', { name: 'Shell', exact: true })).toBeVisible();

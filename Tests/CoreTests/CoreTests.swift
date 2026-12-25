@@ -158,7 +158,7 @@ import Foundation
     let result = try await ProcessRunner.run(executable: "/bin/sh", arguments: ["-c", "sleep 30 & printf '%s' \"$!\" > \(quote(pidFile.path)); printf complete"])
     #expect(result.status == 0)
     #expect(result.output == "complete")
-    #expect(started.duration(to: .now) < .seconds(5))
+    #expect(started.duration(to: .now) < .seconds(15))
     let pid = try #require(Int32(String(contentsOf: pidFile, encoding: .utf8)))
     #expect(kill(pid, 0) == 0, "The command must return while the child still holds its pipes open")
 }

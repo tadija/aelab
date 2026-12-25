@@ -347,12 +347,14 @@ try {
     const hostHome = (await (await page.request.get(`${origin}/api/hosts/fixture-1/status`)).json()).home;
     const pickerHome = (await (await page.request.get(`${origin}/api/hosts/fixture-1/directories`)).json()).path;
     const yoloOpened = context.waitForEvent('page');
-    await page.getByRole('region', { name: 'TOOLS', exact: true }).locator('li').filter({ has: page.getByRole('link', { name: 'Tool 1', exact: true }) }).getByRole('button', { name: 'YOLO', exact: true }).click();
+    await page.getByRole('button', { name: 'YOLO mode', exact: true }).click();
+    await normalTool.click();
     const yoloPicker = page.getByRole('dialog', { name: 'Select host directory', exact: true });
     await expect(yoloPicker.locator('.directory-selection')).toContainText(pickerHome);
     await yoloPicker.getByRole('button', { name: 'Select directory', exact: true }).click();
     const yoloPage = await yoloOpened;
     await expect(yoloPage.locator('.xterm-rows')).toContainText('HOST-1');
+    expect(new URL(yoloPage.url()).searchParams.get('yolo')).toBe('1');
     if (new URL(yoloPage.url()).searchParams.get('directory') !== pickerHome) throw new Error('YOLO directory not preserved');
     await yoloPage.close();
     // A configured default launches directly without opening the picker or confirmation.
@@ -364,10 +366,12 @@ try {
     const rejectYoloPrompt = () => { throw new Error('YOLO with a default directory must not prompt'); };
     page.on('dialog', rejectYoloPrompt);
     const defaultOpened = context.waitForEvent('page');
-    await page.getByRole('region', { name: 'TOOLS', exact: true }).locator('li').filter({ has: page.getByRole('link', { name: 'Tool 1', exact: true }) }).getByRole('button', { name: 'YOLO', exact: true }).click();
+    await page.getByRole('button', { name: 'YOLO mode', exact: true }).click();
+    await normalTool.click();
     const defaultPage = await defaultOpened;
     await expect(defaultPage.locator('.xterm-rows')).toContainText('HOST-1');
     await defaultPage.close(); page.off('dialog', rejectYoloPrompt);
+    await page.getByRole('button', { name: 'YOLO mode', exact: true }).click();
     const normalDefaultOpened = context.waitForEvent('page');
     await normalTool.click();
     const normalDefault = await normalDefaultOpened;
@@ -375,7 +379,7 @@ try {
     await expect(page.getByRole('dialog', { name: 'Select host directory', exact: true })).toHaveCount(0);
     expect(new URL(normalDefault.url()).searchParams.get('yolo')).not.toBe('1');
     await normalDefault.close();
-    const yoloToggle = projectRows.getByRole('button', { name: 'YOLO mode for Project 1', exact: true });
+    const yoloToggle = page.getByRole('button', { name: 'YOLO mode', exact: true });
     await yoloToggle.click();
     await expect(projectRows.getByRole('button', { name: 'Open Tool 1 in Project 1', exact: true })).toBeVisible();
     await expect(projectRows.getByRole('button', { name: 'Open Project tool in Project 1', exact: true })).toHaveCount(0);

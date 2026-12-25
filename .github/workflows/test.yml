@@ -37,6 +37,7 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then
             apt-get update -qq
             apt-get install -y --no-install-recommends python3
+            git config --system --add safe.directory "$GITHUB_WORKSPACE"
           fi
       - name: Fast verification tier
         run: |
