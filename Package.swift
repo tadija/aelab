@@ -6,7 +6,7 @@ let package = Package(name: "aelab", platforms: [.macOS(.v14)], products: [
  .package(url: "https://github.com/tadija/termspool.git", .upToNextMinor(from: "0.1.0")),
  .package(url: "https://github.com/hummingbird-project/hummingbird.git", from: "2.14.0"),
  .package(url: "https://github.com/hummingbird-project/hummingbird-websocket.git", from: "2.5.0"),
- .package(url: "https://github.com/apple/swift-crypto.git", from: "3.0.0"),
+ .package(url: "https://github.com/apple/swift-crypto.git", from: "5.4.0"),
  .package(url: "https://github.com/apple/swift-http-types.git", from: "1.0.0")
 ], targets: [
  .plugin(name: "BuildVersion", capability: .buildTool()),
