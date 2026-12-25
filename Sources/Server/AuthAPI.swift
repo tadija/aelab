@@ -7,17 +7,18 @@ struct AuthAPI: Sendable {
     let origin: String
     let insecure: Bool
     let cookiePath: String
+    let cookieName: String
 
     private func sessionResponse(_ session: LoginSession) throws -> Response {
         var response = try json(["csrf": session.csrf, "version": AelabVersion.current, "build": AelabVersion.build])
-        response.headers[.setCookie] = "aelab=\(session.token); Path=\(cookiePath); HttpOnly; SameSite=Strict; Max-Age=\(Authentication.lifetimeSeconds)" + (insecure ? "" : "; Secure")
+        response.headers[.setCookie] = "\(cookieName)=\(session.token); Path=\(cookiePath); HttpOnly; SameSite=Strict; Max-Age=\(Authentication.lifetimeSeconds)" + (insecure ? "" : "; Secure")
         return response
     }
 
     func register(on router: Router<BasicRequestContext>) {
         router.get("/api/auth/session") { request, _ in
             let session: LoginSession
-            do { session = try await auth.renew(token: cookie(request)) }
+            do { session = try await auth.renew(token: cookie(request, name: cookieName)) }
             catch { return failure(APIError(status: .unauthorized, code: "authentication_required", message: "Authentication required")) }
             do { return try sessionResponse(session) }
             catch { return failure(error) }
@@ -35,7 +36,7 @@ struct AuthAPI: Sendable {
         }
         router.post("/api/auth/session/verify") { request, _ in
             do {
-                let session = try await authorize(request, auth: auth, origin: origin, mutation: true)
+                let session = try await authorize(request, auth: auth, origin: origin, cookieName: cookieName, mutation: true)
                 struct Verify: Decodable { let password: String }
                 let body = try await decode(Verify.self, request)
                 do { try await auth.verifySessionPassword(token: session.token, csrf: session.csrf, password: body.password) }
@@ -55,11 +56,11 @@ struct AuthAPI: Sendable {
         }
         router.delete("/api/auth/session") { request, _ in
             do {
-                _ = try await authorize(request, auth: auth, origin: origin, mutation: true)
-                let token = cookie(request) ?? ""
+                _ = try await authorize(request, auth: auth, origin: origin, cookieName: cookieName, mutation: true)
+                let token = cookie(request, name: cookieName) ?? ""
                 await auth.logout(token)
                 await terminals.disconnect(login: token)
-                var response = try json(["ok": true]); response.headers[.setCookie] = "aelab=; Path=\(cookiePath); HttpOnly; SameSite=Strict; Max-Age=0" + (insecure ? "" : "; Secure"); return response
+                var response = try json(["ok": true]); response.headers[.setCookie] = "\(cookieName)=; Path=\(cookiePath); HttpOnly; SameSite=Strict; Max-Age=0" + (insecure ? "" : "; Secure"); return response
             } catch { return failure(error) }
         }
     }

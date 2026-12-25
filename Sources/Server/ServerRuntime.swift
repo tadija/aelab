@@ -21,14 +21,15 @@ public enum ServerRuntime {
         let bind = env["AELAB_BIND"] ?? "127.0.0.1"
         guard !insecure || (["localhost", "127.0.0.1", "::1"].contains(originURL.host!) && ["localhost", "127.0.0.1", "::1"].contains(bind)) else { throw AEError("Non-loopback origins require HTTPS") }
         let base = try WebBasePath(env["AELAB_BASE_PATH"] ?? "")
+        let cookieName = try Authentication.cookieName(env["AELAB_COOKIE_NAME"])
         let assets = try DashboardAssets(directory: env["AELAB_PUBLIC"] ?? RuntimePaths.publicDirectory)
         let router = Router()
         router.get("/health") { _, _ in Response(status: .ok, body: .init(byteBuffer: .init(string: "ok"))) }
-        AuthAPI(auth: auth, terminals: terminals, origin: origin, insecure: insecure, cookiePath: base.root).register(on: router)
-        TerminalFilesAPI(store: store, auth: auth, origin: origin, terminals: terminals, execution: operations.execution).register(on: router)
+        AuthAPI(auth: auth, terminals: terminals, origin: origin, insecure: insecure, cookiePath: base.root, cookieName: cookieName).register(on: router)
+        TerminalFilesAPI(store: store, auth: auth, origin: origin, cookieName: cookieName, terminals: terminals, execution: operations.execution).register(on: router)
         router.get("/api/docs/openapi.json") { request, _ in
             do {
-                _ = try await authorize(request, auth: auth, origin: origin)
+                _ = try await authorize(request, auth: auth, origin: origin, cookieName: cookieName)
                 var headers = HTTPFields(); headers[.contentType] = "application/json"; headers[.cacheControl] = "no-store"
                 var document = try JSONSerialization.jsonObject(with: APIDocument.data) as! [String: Any]
                 document["servers"] = [["url": base.value.isEmpty ? "/" : base.value]]
@@ -37,26 +38,26 @@ public enum ServerRuntime {
         }
         router.get("/api/docs") { request, _ in
             do {
-                _ = try await authorize(request, auth: auth, origin: origin)
+                _ = try await authorize(request, auth: auth, origin: origin, cookieName: cookieName)
                 var headers = HTTPFields(); headers[.contentType] = "text/html; charset=utf-8"; headers[.cacheControl] = "no-store"
                 return Response(status: .ok, headers: headers, body: .init(byteBuffer: .init(string: APIReference.html(base: base.value))))
             } catch { return failure(error) }
         }
         router.get("/api/state/sections") { request, _ in
-            do { _ = try await authorize(request, auth: auth, origin: origin); return try json(await store.sectionState()) }
+            do { _ = try await authorize(request, auth: auth, origin: origin, cookieName: cookieName); return try json(await store.sectionState()) }
             catch { return failure(error) }
         }
         router.put("/api/state/sections") { request, _ in
             do {
-                _ = try await authorize(request, auth: auth, origin: origin, mutation: true)
+                _ = try await authorize(request, auth: auth, origin: origin, cookieName: cookieName, mutation: true)
                 struct State: Decodable { let host: String; let sections: [String: Bool] }
                 let state = try await decode(State.self, request)
                 try await store.saveSections(host: state.host, sections: state.sections)
                 return try json(["ok": true])
             } catch { return failure(error) }
         }
-        ConfigurationAPI(store: store, auth: auth, origin: origin, terminals: terminals).register(on: router)
-        HostsAPI(store: store, auth: auth, origin: origin, operations: operations, terminals: terminals).register(on: router)
+        ConfigurationAPI(store: store, auth: auth, origin: origin, cookieName: cookieName, terminals: terminals).register(on: router)
+        HostsAPI(store: store, auth: auth, origin: origin, cookieName: cookieName, operations: operations, terminals: terminals).register(on: router)
         // Serve external compiled assets, with SPA routing for meaningful host/project/terminal URLs.
         let staticHandler: @Sendable (Request, BasicRequestContext) async throws -> Response = { request, _ in
             guard let path = DashboardAssets.assetPath(for: request.uri.path), var data = assets.data(for: path) else { return Response(status: .notFound) }
@@ -73,7 +74,7 @@ public enum ServerRuntime {
         router.get("/", use: staticHandler)
         router.get("/**", use: staticHandler)
         let wsRouter = Router(context: BasicWebSocketRequestContext.self)
-        TerminalWebSocket(store: store, auth: auth, origin: origin, operations: operations, terminals: terminals).register(on: wsRouter)
+        TerminalWebSocket(store: store, auth: auth, origin: origin, cookieName: cookieName, operations: operations, terminals: terminals).register(on: wsRouter)
         let app = Application(responder: MountedRouter(router: router, base: base).buildResponder(), server: .http1WebSocketUpgrade(webSocketRouter: MountedRouter(router: wsRouter, base: base)), configuration: .init(address: .hostname(bind, port: port)))
         let reaper = Task {
             while !Task.isCancelled {

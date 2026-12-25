@@ -64,3 +64,13 @@ private final class PolicyClock: @unchecked Sendable {
     await #expect(throws: (any Error).self) { _ = try await auth.authorize(token: session.token) }
     _ = try await auth.login("replacement test password")
 }
+
+@Test func sessionCookieNameValidatesSafeTokens() throws {
+    #expect(try Authentication.cookieName(nil) == "aelab")
+    #expect(try Authentication.cookieName("aelab_dev") == "aelab_dev")
+    #expect(try Authentication.cookieName("ae-1") == "ae-1")
+    #expect(try Authentication.cookieName(String(repeating: "a", count: 64)) == String(repeating: "a", count: 64))
+    for invalid in ["", "aelab;Path=/", "aelab=1", "aelab dev", "aelab\n", String(repeating: "a", count: 65)] {
+        #expect(throws: (any Error).self) { _ = try Authentication.cookieName(invalid) }
+    }
+}

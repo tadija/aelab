@@ -6,6 +6,7 @@ struct ConfigurationAPI: Sendable {
     let store: ConfigStore
     let auth: Authentication
     let origin: String
+    let cookieName: String
     let terminals: TerminalRegistry
     private func sourceFormat(_ request: Request) throws -> Bool {
         switch request.uri.queryParameters["format"] {
@@ -16,7 +17,7 @@ struct ConfigurationAPI: Sendable {
     }
     private func handle(_ request: Request, mutation: Bool = false, operation: @Sendable () async throws -> Response) async -> Response {
         do {
-            _ = try await authorize(request, auth: auth, origin: origin, mutation: mutation)
+            _ = try await authorize(request, auth: auth, origin: origin, cookieName: cookieName, mutation: mutation)
             return try await operation()
         } catch { return failure(error) }
     }

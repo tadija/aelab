@@ -29,8 +29,16 @@ public func constantTimeEqual(_ lhs: Data, _ rhs: Data) -> Bool {
 }
 public struct LoginSession: Codable, Sendable { public let token: String; public let csrf: String; public var expires: Date; public let owner: String; public let created: Date }
 public actor Authentication {
+    public static let defaultCookieName = "aelab"
     public static let lifetimeSeconds = 30 * 24 * 3600
     public static let absoluteLifetimeSeconds = 90 * 24 * 3600
+    public static func cookieName(_ raw: String?) throws -> String {
+        guard let raw else { return defaultCookieName }
+        guard raw.range(of: "^[A-Za-z0-9_-]{1,64}$", options: .regularExpression) != nil else {
+            throw AEError("AELAB_COOKIE_NAME must be 1–64 ASCII letters, digits, underscores or hyphens")
+        }
+        return raw
+    }
     private let now: @Sendable () -> Date
     private var verifying = false
     private let file: URL

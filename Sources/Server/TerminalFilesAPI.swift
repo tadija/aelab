@@ -11,16 +11,17 @@ struct TerminalFilesAPI: Sendable {
     let store: ConfigStore
     let auth: Authentication
     let origin: String
+    let cookieName: String
     let terminals: TerminalRegistry
     let execution: HostExecution
     private let admission = FileAdmission()
-    init(store: ConfigStore, auth: Authentication, origin: String, terminals: TerminalRegistry, execution: HostExecution) {
-        self.store = store; self.auth = auth; self.origin = origin; self.terminals = terminals; self.execution = execution
+    init(store: ConfigStore, auth: Authentication, origin: String, cookieName: String, terminals: TerminalRegistry, execution: HostExecution) {
+        self.store = store; self.auth = auth; self.origin = origin; self.cookieName = cookieName; self.terminals = terminals; self.execution = execution
     }
     func register(on router: Router<BasicRequestContext>) {
         router.post("/api/hosts/{host}/terminals/{terminal}/files") { request, context in
             do {
-                let session = try await authorize(request, auth: auth, origin: origin, mutation: true)
+                let session = try await authorize(request, auth: auth, origin: origin, cookieName: cookieName, mutation: true)
                 let host = context.parameters.get("host")!, terminal = context.parameters.get("terminal")!
                 _ = try await store.read().config.host(host)
                 _ = try await terminals.fileHost(terminal, host: host, owner: session.owner)
@@ -52,10 +53,10 @@ struct TerminalFilesAPI: Sendable {
             try output.write(contentsOf: Data(chunk.readableBytesView)); size += chunk.readableBytes
         }
         try output.close()
-        _ = try await authorize(request, auth: auth, origin: origin, mutation: true)
+        _ = try await authorize(request, auth: auth, origin: origin, cookieName: cookieName, mutation: true)
         let target = try await terminals.fileHost(terminal, host: host, owner: owner)
         let file = try await execution.upload(target, name: name, size: size, source: path)
-        _ = try await authorize(request, auth: auth, origin: origin, mutation: true)
+        _ = try await authorize(request, auth: auth, origin: origin, cookieName: cookieName, mutation: true)
         try await store.audit("terminal-file", host: host, target: terminal, outcome: "saved")
         return try json(file)
     }

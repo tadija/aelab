@@ -15,14 +15,15 @@ def git(root, *arguments):
 
 def main():
     version = (ROOT/'VERSION').read_text().strip()
-    revision = git(ROOT, 'rev-parse', 'HEAD')
+    expected_build = subprocess.check_output(['sh', str(ROOT/'Scripts/build-metadata.sh'), '--build'], text=True, timeout=10).strip()
+    expected_version = subprocess.check_output(['sh', str(ROOT/'Scripts/build-metadata.sh'), '--version'], text=True, timeout=10).strip()
     binaries = ROOT/'.build'/os.environ.get('AELAB_TEST_CONFIGURATION', 'debug')
     with tempfile.TemporaryDirectory(prefix='aelab-version-', dir='/tmp') as directory:
         root = Path(directory); home = root/'uninitialized'
         env = dict(os.environ, AELAB_HOME=str(home), AELAB_PORT='invalid', AELAB_ORIGIN='invalid', AELAB_PUBLIC=str(root/'missing-assets'))
         shutil.copy2(binaries/'aelab', root/'aelab')
         for command in [[str(ROOT/'.ae')], *[[str(root/name)] for name in ['aelab']]]:
-            for flag, expected in [('--version', f'{version} ({revision[:7]})'), ('--build', revision)]:
+            for flag, expected in [('--version', expected_version), ('--build', expected_build)]:
                 result = subprocess.run([*command, flag], cwd=root, env=env, text=True, capture_output=True, timeout=10)
                 assert result.returncode == 0 and result.stdout == expected+'\n', result.stderr+result.stdout
         assert not home.exists(), 'Metadata queries must not initialize runtime state'
@@ -42,7 +43,7 @@ let package = Package(name: "VersionFixture", targets: [
 ])
 ''')
         (fixture/'VERSION').write_text('1.2.3\n')
-        (fixture/'.gitignore').write_text('.build/\nBUILD\nsource-archive/\n')
+        (fixture/'.gitignore').write_text('.build/\n.swiftpm/\n.DS_Store\n__pycache__/\nBUILD\nsource-archive/\n')
         def build(package, value, identity, error=None):
             result = subprocess.run(['swift', 'build', '--package-path', str(package), '--product', 'Example'], capture_output=True, text=True, timeout=120)
             assert (result.returncode == 0) == (error is None), result.stdout+result.stderr
@@ -67,6 +68,22 @@ let package = Package(name: "VersionFixture", targets: [
         git(fixture, 'commit', '-m', 'Initial fixture')
         first = git(fixture, 'rev-parse', 'HEAD')
         build(fixture, '1.2.3', first)
+        # Dirty working tree changes embed a deterministic content hash without relinking when unchanged.
+        (fixture/'Sources/Core/Empty.swift').write_text('public enum Empty { public static let marker = 1 }\n')
+        dirty_one = subprocess.check_output(['sh', str(fixture/'Scripts/build-metadata.sh'), '--build'], text=True, timeout=10).strip()
+        assert dirty_one.startswith(first+'-dirty.') and len(dirty_one) == len(first) + len('-dirty.') + 7, dirty_one
+        assert subprocess.check_output(['sh', str(fixture/'Scripts/build-metadata.sh'), '--version'], text=True, timeout=10).strip() == f'1.2.3 ({first[:7]}{dirty_one[len(first):]})'
+        subprocess.run(['swift', 'build', '--package-path', str(fixture), '--product', 'Example'], check=True, capture_output=True, text=True, timeout=120)
+        assert subprocess.check_output([str(fixture/'.build/debug/Example'), '--build'], text=True, timeout=5).strip() == dirty_one
+        dirty_timestamp = (fixture/'.build/debug/Example').stat().st_mtime_ns
+        subprocess.run(['swift', 'build', '--package-path', str(fixture), '--product', 'Example'], check=True, capture_output=True, text=True, timeout=120)
+        assert (fixture/'.build/debug/Example').stat().st_mtime_ns == dirty_timestamp, 'Unchanged dirty tree must not relink'
+        (fixture/'Sources/Core/Untracked.swift').write_text('public let untracked = true\n')
+        dirty_two = subprocess.check_output(['sh', str(fixture/'Scripts/build-metadata.sh'), '--build'], text=True, timeout=10).strip()
+        assert dirty_two.startswith(first+'-dirty.') and dirty_two != dirty_one, (dirty_one, dirty_two)
+        (fixture/'Sources/Core/Untracked.swift').unlink()
+        git(fixture, 'checkout', '--', 'Sources/Core/Empty.swift')
+        build(fixture, '1.2.3', first)
         git(fixture, 'commit', '--allow-empty', '-m', 'New build, same sources')
         second = git(fixture, 'rev-parse', 'HEAD'); assert second != first
         build(fixture, '1.2.3', second)
@@ -84,6 +101,8 @@ let package = Package(name: "VersionFixture", targets: [
         (archive/'BUILD').write_text(archive_hash+'\n')
         build(archive, '1.2.3', archive_hash)
         (fixture/'VERSION').write_text('1.3.0-beta.1+fixture\n')
+        git(fixture, 'add', 'VERSION')
+        git(fixture, 'commit', '-m', 'Update fixture version')
         build(fixture, '1.3.0-beta.1+fixture', git(fixture, 'rev-parse', 'HEAD'))
         for invalid in ['1.02.0', r'1.2.3\x2ddev']:
             (fixture/'VERSION').write_text(invalid+'\n')

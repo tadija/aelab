@@ -15,8 +15,10 @@ if ! awk -v value="$version" 'BEGIN {
   exit 1
 fi
 build=unknown
+in_repo=false
 repository=$(git -C "$root" rev-parse --show-toplevel 2>/dev/null || true)
 if [ -n "$repository" ] && [ "$(CDPATH= cd -- "$repository" && pwd -P)" = "$root" ]; then
+  in_repo=true
   build=$(git -C "$root" rev-parse --verify 'HEAD^{commit}' 2>/dev/null || printf '%s' unknown)
 fi
 if [ "$build" = unknown ] && [ -f "$root/BUILD" ]; then build=$(cat "$root/BUILD"); fi
@@ -26,6 +28,28 @@ if [ "$build" != unknown ]; then
   build=$(printf '%s' "$build" | tr 'A-F' 'a-f')
 fi
 short=$(printf '%.7s' "$build")
+if [ "$in_repo" = true ] && [ "$build" != unknown ]; then
+  dirty=$(git -C "$root" status --porcelain=v1 --untracked-files=all 2>/dev/null || true)
+  if [ -n "$dirty" ]; then
+    dirty_hash=$(
+      {
+        printf '%s\n' "$dirty"
+        git -C "$root" diff HEAD --no-ext-diff --binary 2>/dev/null || true
+        git -C "$root" -c core.quotepath=false ls-files --others --exclude-standard 2>/dev/null | while IFS= read -r rel; do
+          printf 'U:%s\n' "$rel"
+          if [ -L "$root/$rel" ]; then
+            readlink -- "$root/$rel" 2>/dev/null || true
+          elif [ -f "$root/$rel" ]; then
+            git -C "$root" hash-object -- "$root/$rel" 2>/dev/null || true
+          fi
+        done
+      } | git hash-object --stdin
+    )
+    dirty_short=$(printf '%.7s' "$dirty_hash")
+    build="$build-dirty.$dirty_short"
+    short="$short-dirty.$dirty_short"
+  fi
+fi
 display="$version ($short)"
 case "${1:-}" in
   --version) printf '%s\n' "$display" ;;

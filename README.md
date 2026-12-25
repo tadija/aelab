@@ -13,12 +13,7 @@ A single [Swift](https://www.swift.org/) executable provides the CLI, [Hummingbi
 - Configuration forms, a validated configuration editor, and a host directory picker.
 - Admin login, SSH keys/agent authentication, strict host verification, paired TLS daemons and audit records.
 
-## UI
-
-<details>
-  <summary>watch the video</summary>
-  <video src="https://github.com/user-attachments/assets/b16ed74d-02a5-4e45-8e5a-23d031b1b5df" controls width="100%"></video>
-</details>
+## Screenshots
 
 <table>
   <tr>

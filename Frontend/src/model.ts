@@ -66,6 +66,9 @@ export function discoveryMatchesSearch(item: Discovery, query: string): boolean 
 export function validTint(value: string | null | undefined): string | undefined {
   return value && /^#[0-9a-f]{6}$/i.test(value) ? value : undefined;
 }
+export function shortBuild(build: string): string {
+  return build.replace(/^([0-9a-f]{7})[0-9a-f]+/, '$1');
+}
 
 export function statusTone(state: string): 'success' | 'warning' | 'error' | 'pending' | 'neutral' {
   const states = state.toLowerCase().split(/[,\s/]+/);

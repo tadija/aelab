@@ -13,6 +13,7 @@ Thumbs.db
 
 # Private runtime state and local deployment files
 .aelab/
+.dev-home/
 state/
 Docs/Packaging/home/
 Docs/Packaging/ssh/

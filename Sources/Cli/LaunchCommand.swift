@@ -84,6 +84,7 @@ enum LaunchCommand {
             try await store.initializeIfNeeded(template: RuntimePaths.initialConfiguration())
             if !FileManager.default.fileExists(atPath: options.home.appendingPathComponent("state/admin.json").path) { try await Authentication(home: options.home).bootstrap(CLI.password()) }
             environment.merge(["AELAB_HOME": options.home.path, "AELAB_PORT": options.port, "AELAB_ORIGIN": origin, "AELAB_PUBLIC": assets, "AELAB_BIND": bind, "AELAB_BASE_PATH": base.value]) { _, new in new }
+            if let cookieName = env["AELAB_COOKIE_NAME"] { environment["AELAB_COOKIE_NAME"] = try Authentication.cookieName(cookieName) }
             if let socket = env["SSH_AUTH_SOCK"] { environment["SSH_AUTH_SOCK"] = socket }
             if let config = env["AELAB_SSH_CONFIG"] { environment["AELAB_SSH_CONFIG"] = URL(fileURLWithPath: config).standardizedFileURL.path }
             print("Starting aelab at \(origin)\(base.value.isEmpty ? "" : base.root)\(options.service ? " as a user service" : " (Ctrl+C to stop)")")
