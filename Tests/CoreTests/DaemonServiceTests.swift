@@ -22,6 +22,7 @@ import Testing
             } else {
                 let text = String(decoding: data, as: UTF8.self)
                 #expect(text.contains("%%")); #expect(text.contains("$$")); #expect(text.contains("\\\"quoted\\\"")); #expect(text.contains("\\\\bin"))
+                #expect(text.contains("\nWorkingDirectory=" + home.path.replacingOccurrences(of: "%", with: "%%") + "\n"))
                 #expect(text.contains("Type=exec")); #expect(text.contains("Environment=\"PATH=/custom/bin:/usr/bin:/bin\""))
             }
             _ = try service.write(macos: macos, userHome: root, environment: [:])
