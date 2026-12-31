@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { route, terminalName, terminalTabTitle, terminalURL, shouldCopy, prefixBytes, discoveryMatchesStatus, validTint, shortBuild, nameID, sourceName, hostSourceName, identifyConfig, configurationPayload, renameToolReferences, tmuxSessionMessage, serviceDiscoveryMessage, launchdState } from './model';
+import { route, terminalName, terminalTabTitle, terminalURL, shouldCopy, prefixBytes, discoveryMatchesStatus, validTint, shortBuild, nameID, sourceName, projectSession, hostSourceName, identifyConfig, configurationPayload, renameToolReferences, tmuxSessionMessage, serviceDiscoveryMessage, launchdState } from './model';
 describe('terminal UX boundaries', () => {
  it('requires host-aware tmux deep links', () => { expect(route('/hosts/a/projects/main/')).toMatchObject({host:'a',project:'main',terminal:true}); expect(route('/hosts/a/tty/tmux/saved/')).toMatchObject({host:'a',terminal:true,session:'saved'}); expect(route('/tty/tmux/saved/')).toMatchObject({host:undefined,terminal:false}); });
  it('preserves project/tool combinations in launch URLs', () => { const url = terminalURL({host:'b',project:'p',tool:'t',persistent:true}); expect(url).toContain('/hosts/b/tty/'); expect(url).toContain('project=p'); expect(url).toContain('tool=t'); });
@@ -142,6 +142,10 @@ it('derives default names from paths and host connections', () => {
  expect(hostSourceName('ssh', 'dev@lab.example', '')).toBe('lab.example');
  expect(hostSourceName('daemon', '', 'remote-lab')).toBe('remote-lab');
  expect(hostSourceName('local', '', '')).toBe('localhost');
+});
+
+it('derives tmux-safe session names from project names', () => {
+ expect(['Work', '.dotfiles', 'My Site 2', 'site.example'].map(projectSession)).toEqual(['work', 'dotfiles', 'my-site-2', 'site-example']);
 });
 
 it('preserves independent ALT and YOLO launch flags in terminal links', () => {

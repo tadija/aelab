@@ -634,6 +634,20 @@ button:has(>.icon) {
   color: #7a3a9c;
 }
 
+.color-row { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 14px 0 10px; }
+.color-row>.inline-field { margin: 0; }
+.label-row { display: flex; align-items: center; justify-content: space-between; min-height: 28px; margin: 10px 0 5px; }
+.label-row label { margin: 0; }
+.label-row button { padding: 2px 9px; font-size: .8rem; }
+#terminal-font, .other-font { width: 100%; }
+.other-font { margin-top: 8px; }
+.terminal-preview { display: flex; align-items: center; margin-top: 10px; min-height: 40px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; }
+.terminal-preview span { overflow: hidden; white-space: nowrap; }
+
+.form-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.form-heading h2 { flex: none; margin: 0; }
+.reported-hostname { min-width: 0; overflow-wrap: anywhere; font-size: .8rem; }
+
 .editor-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .editor-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; }
 .editor-title h2, .editor-title p { margin: 0; }
@@ -1417,6 +1431,8 @@ li[data-reorder-id] {
 .directory-field>button {
   margin-bottom: 10px;
 }
+.directory-field input.highlighted { border-color: var(--accent); }
+.tmux-toggle[aria-pressed=true] { color: var(--accent); border-color: var(--accent); }
 
 .directory-overlay {
   z-index: 30;

@@ -26,6 +26,18 @@ try {
   await page.reload(); await expect.poll(accent).toBe('#aa3377');
   expect((await config()).hosts.find(host => host.name === 'Other').tint).toBeUndefined();
 
+  // Name is aelab's own label; the machine's hostname is shown but cannot be edited.
+  await expect(header.getByTitle('Edit host', { exact: true })).not.toHaveText(/loading|…/);
+  const reported = await header.getByTitle('Edit host', { exact: true }).innerText();
+  await header.getByTitle('Edit host', { exact: true }).click();
+  const hostForm = page.getByRole('dialog', { name: 'Configure host', exact: true });
+  await expect(hostForm.getByLabel('Name', { exact: true })).toHaveValue('Local');
+  await expect(hostForm.locator('.reported-hostname')).toHaveText(reported);
+  const formTitle = await hostForm.getByRole('heading').boundingBox(), hostname = await hostForm.locator('.reported-hostname').boundingBox();
+  expect(hostname.x).toBeGreaterThan(formTitle.x + formTitle.width); expect(Math.abs(hostname.y + hostname.height / 2 - formTitle.y - formTitle.height / 2)).toBeLessThan(3);
+  await page.screenshot({ path: '/tmp/aelab-host-form.png' });
+  await hostForm.getByRole('button', { name: 'Cancel', exact: true }).click();
+
   const title = header.getByRole('button', { name: 'Screensaver', exact: true });
   await expect(title).toHaveText('aelab'); await title.click();
   const rain = page.getByRole('dialog', { name: 'Matrix rain screensaver', exact: true });

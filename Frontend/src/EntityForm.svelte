@@ -3,13 +3,14 @@
   import { onMount, untrack } from 'svelte';
   import { escapeDismiss } from './escapeDismiss';
   import type { Snippet } from 'svelte';
-  let { kind, editing, shared = false, suggestedName = '', name = $bindable(''), submit, remove, close, children }: { kind: string; editing: boolean; shared?: boolean; suggestedName?: string; name: string; submit: () => Promise<void>; remove?: () => Promise<boolean>; close: () => void; children: Snippet } = $props();
+  let { kind, editing, shared = false, suggestedName = '', hostname, name = $bindable(''), submit, remove, close, children }: { kind: string; editing: boolean; shared?: boolean; suggestedName?: string; hostname?: string; name: string; submit: () => Promise<void>; remove?: () => Promise<boolean>; close: () => void; children: Snippet } = $props();
   const singular = $derived(({ hosts: 'host', projects: 'project', tools: 'tool', services: 'service' } as Record<string, string>)[kind] ?? kind);
   let customName = $state(untrack(() => editing && name !== suggestedName));
   let nameInput: HTMLInputElement;
   let formElement: HTMLFormElement;
   onMount(() => {
     const frame = requestAnimationFrame(() => {
+      if (formElement.contains(document.activeElement)) return; // Already typing elsewhere in the form.
       const field = formElement.querySelector<HTMLElement>('input:not([readonly]):not(:disabled):not([type="hidden"]):not([type="checkbox"]):not([type="color"]), textarea:not([readonly]):not(:disabled)')
         ?? formElement.querySelector<HTMLElement>('select:not(:disabled), input:not([readonly]):not(:disabled):not([type="hidden"])');
       field?.focus({ preventScroll: true });
@@ -29,7 +30,7 @@
   }
 </script>
 <div class="overlay" role="presentation"><div class="dialog" use:escapeDismiss={close} role="dialog" tabindex="-1" aria-modal="true" aria-label={`Configure ${singular}`}>
-  <h2>{editing ? 'Edit' : 'New'} {singular}</h2>
+  <div class="form-heading"><h2>{editing ? 'Edit' : 'New'} {singular}</h2>{#if hostname}<code class="reported-hostname" title="Host name reported by the machine">{hostname}</code>{/if}</div>
   {#if shared}<small>Shared across all hosts</small>{/if}
   <form bind:this={formElement} onsubmit={save}>
     <div class="name-field"><label>Name<input bind:this={nameInput} required readonly={!customName} bind:value={name} /></label><button type="button" class:custom-name={customName} aria-pressed={customName} aria-label="Custom name" title={customName ? 'Use automatic name' : 'Customize name'} onclick={() => { customName = !customName; if (customName) nameInput.focus(); }}><Icon name="edit" /></button></div>

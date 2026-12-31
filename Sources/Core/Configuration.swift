@@ -26,6 +26,9 @@ public struct Host: Codable, Sendable, Identifiable {
     public var port: Int?
     public var dockerContext: String?
     public var background: String?
+    public var foreground: String?
+    /// Terminal font family, installed on the devices that open the dashboard.
+    public var font: String?
     public var tint: String?
     public var projects: [Project] = []
     public var services: [Service] = []
@@ -33,7 +36,7 @@ public struct Host: Codable, Sendable, Identifiable {
     public init(name: String, destination: String = "", port: Int? = nil, transport: HostTransport? = nil) {
         self.name = name; self.destination = destination; self.port = port; self.transport = transport
     }
-    enum CodingKeys: String, CodingKey, CaseIterable { case name, destination, transport, daemon, port, background, tint, projects, services, tools, dockerContext }
+    enum CodingKeys: String, CodingKey, CaseIterable { case name, destination, transport, daemon, port, background, foreground, font, tint, projects, services, tools, dockerContext }
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let unknown = Set(try decoder.container(keyedBy: ConfigurationKey.self).allKeys.map(\.stringValue)).subtracting(CodingKeys.allCases.map(\.rawValue)).subtracting(["plugins"])
@@ -48,6 +51,7 @@ public struct Host: Codable, Sendable, Identifiable {
         dockerContext = try c.decodeIfPresent(String.self, forKey: .dockerContext)
         port = try c.decodeIfPresent(Int.self, forKey: .port)
         background = try c.decodeIfPresent(String.self, forKey: .background); tint = try c.decodeIfPresent(String.self, forKey: .tint)
+        foreground = try c.decodeIfPresent(String.self, forKey: .foreground); font = try c.decodeIfPresent(String.self, forKey: .font)
     }
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -58,6 +62,7 @@ public struct Host: Codable, Sendable, Identifiable {
         try c.encodeIfPresent(daemon, forKey: .daemon)
         try c.encodeIfPresent(transport, forKey: .transport); try c.encodeIfPresent(port, forKey: .port)
         try c.encodeIfPresent(background, forKey: .background); try c.encodeIfPresent(tint, forKey: .tint)
+        try c.encodeIfPresent(foreground, forKey: .foreground); try c.encodeIfPresent(font, forKey: .font)
     }
 }
 public struct Project: Codable, Sendable, Identifiable {
@@ -167,7 +172,10 @@ public struct Configuration: Codable, Sendable {
                   (t.arguments + (t.altArguments ?? []) + (t.yoloArguments ?? [])).allSatisfy({ !$0.contains("\0") && $0.utf8.count <= 8192 }) else { throw AEError("Invalid tool command") }
         }
         for h in hosts {
-            guard !h.name.isEmpty, [h.background, h.tint].allSatisfy({ $0 == nil || $0!.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) != nil }) else { throw AEError("Invalid host \(h.id)") }
+            guard !h.name.isEmpty, [h.background, h.foreground, h.tint].allSatisfy({ $0 == nil || $0!.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) != nil }) else { throw AEError("Invalid host \(h.id)") }
+            if let font = h.font {
+                guard font.utf16.count <= 64, font.range(of: "^[\\p{L}\\p{N}][\\p{L}\\p{N} ._+-]*\\z", options: .regularExpression) != nil else { throw AEError("Terminal font on \(h.id) must be one font name of up to 64 letters, digits, spaces and . _ + -") }
+            }
             if h.isLocal {
                 guard h.destination.isEmpty, h.port == nil else { throw AEError("Local host \(h.id) must not specify an SSH destination or port") }
             } else if h.transport == .daemon {

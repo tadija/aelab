@@ -1,11 +1,12 @@
 import { nameID } from './model';
+import { TERMINAL_BACKGROUND, TERMINAL_FOREGROUND } from './terminalAppearance';
 import type { JsonNode, JsonPath } from './jsonTree';
 /** What the tree editor offers for the main configuration. The server still validates every save. */
 export type Field = { initial: unknown; required?: true; options?: string[]; color?: true };
 const text: Field = { initial: '' }, name: Field = { initial: '', required: true }, list: Field = { initial: [] }, flag: Field = { initial: true };
 const fields: Record<string, Record<string, Field>> = {
   root: { version: { initial: 1, required: true }, hosts: { initial: [], required: true }, tools: list, paths: list, ttyButtons: list },
-  hosts: { name, transport: { initial: 'ssh', options: ['ssh', 'local', 'daemon'] }, destination: text, port: { initial: 22 }, daemon: text, tint: { initial: '#2dd4bf', color: true }, background: { initial: '#0b0f0d', color: true }, dockerContext: text, projects: list, services: list, tools: list },
+  hosts: { name, transport: { initial: 'ssh', options: ['ssh', 'local', 'daemon'] }, destination: text, port: { initial: 22 }, daemon: text, tint: { initial: '#2dd4bf', color: true }, background: { initial: TERMINAL_BACKGROUND, color: true }, foreground: { initial: TERMINAL_FOREGROUND, color: true }, font: text, dockerContext: text, projects: list, services: list, tools: list },
   projects: { name, dir: name, session: text },
   services: { name, provider: { initial: 'systemd', required: true, options: ['systemd', 'launchd', 'docker', 'compose'] }, target: name, directory: text, files: list, environmentFile: text, plist: text, logFiles: list, userUnit: flag, sudo: flag },
   tools: { name, executable: name, arguments: { initial: [], required: true }, altArguments: list, yoloArguments: list, directory: text },

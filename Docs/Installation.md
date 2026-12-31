@@ -212,13 +212,13 @@ Then enable Use sudo for that service and use its dashboard actions. Without non
 
 ## Projects and terminals
 
-Creating a project creates its directory when missing. Its title opens a shell, or creates/attaches its configured tmux session. Project tool buttons use that directory. An optional tool `altArguments` list replaces normal arguments when you hold Alt while clicking its launch option; eligible options display ALT while the key is held. For example, use `"arguments": []` and `"altArguments": ["resume"]` to choose between a new Codex session and resume. YOLO uses an explicitly configured bypass preset, appended to either argument list; standalone tools use their default directory or ask you to choose one from the host directory picker.
+Creating a project creates its directory when missing. Its title opens a shell, or creates/attaches its tmux session when tmux is turned on in the project form. Project tool buttons use that directory. An optional tool `altArguments` list replaces normal arguments when you hold Alt while clicking its launch option; eligible options display ALT while the key is held. For example, use `"arguments": []` and `"altArguments": ["resume"]` to choose between a new Codex session and resume. YOLO uses an explicitly configured bypass preset, appended to either argument list; standalone tools use their default directory or ask you to choose one from the host directory picker.
 
 Mouse-wheel scrolling in the TTY scales with the wheel delta. Normal shell history scrolls at three times the browser-reported distance. Mouse-aware programs such as tmux receive more wheel steps on larger turns, up to twelve per event.
 
 The hostname menu opens temporary shells/tools or explicit tmux sessions. Pinning retains the current native terminal through browser disconnects; numbered dashboard shortcuts reopen it. Native pins and tmux shortcuts survive logout and subsequent logins. Signing out disconnects that login’s tabs; sign back in to resume. A password reset clears pins. Native shell pins end on server shutdown; tmux pins keep their shortcuts across server restarts. tmux sessions survive server restarts. Session rows support rename and confirmed deletion; renaming changes their URLs.
 
-Terminals inherit the host’s Terminal background. Click `cwd` to save a directory-specific override, or `host` to reset it. Theme/tint are remembered per host in the browser; section expansion lives separately in `state/sections.json`.
+Terminals inherit the host’s Terminal background, foreground and font from the host form. Fonts must be installed on the device whose browser you use; otherwise the default monospace font appears. Click `cwd` to save a directory-specific override, or `host` to reset it. Theme/tint are remembered per host in the browser; section expansion lives separately in `state/sections.json`.
 
 Ctrl+C copies selected text and otherwise interrupts. Cmd+C and Ctrl+Shift+C also copy. Hold Option on macOS or Shift elsewhere to select when tmux captures the mouse. Clipboard controls require browser permission.
 

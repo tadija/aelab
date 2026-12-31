@@ -6,6 +6,7 @@
   import { terminalEvents } from './terminalEvents';
   import { appPath } from './basePath';
   import { keySequence } from './terminalKeys';
+  import { TERMINAL_BACKGROUND, TERMINAL_FOREGROUND, terminalFontFamily } from './terminalAppearance';
   import Icon from './Icon.svelte';
   import Logo from './Logo.svelte';
   import { uploadTerminalFile, quotedFilePath, clipboardImageName, maximumFileSize, maximumFileBatch } from './terminalFiles';
@@ -39,7 +40,7 @@
   let status = $state('connecting'); let error = $state('');
   let resolvedSession = $state<string>();
   let tmuxPrefix = $state('\x02');
-  const hostBackground = initial.host.background ?? '#0b0f0d';
+  const hostBackground = initial.host.background ?? TERMINAL_BACKGROUND;
   const pathKey = $derived(`aelab-tty-cwd-background:${initial.host.id}:${cwd}`);
   let background = $state((initialCwd && localStorage.getItem(`aelab-tty-cwd-background:${initial.host.id}:${initialCwd}`)) || hostBackground);
   $effect(() => {
@@ -149,7 +150,7 @@
     notifyProgramChange = () => {
       if (pinned && statusTimer === undefined) statusTimer = setTimeout(() => { statusTimer = undefined; events.changed(host.id); }, 150);
     };
-    term = new Terminal({ cursorBlink: true, macOptionClickForcesSelection: true, altClickMovesCursor: false, fontSize: 14, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", monospace', scrollback: 10000, scrollSensitivity: 3, theme: { background, foreground: '#d8e6df', cursor: '#34d399', selectionBackground: '#245747' }, allowProposedApi: false });
+    term = new Terminal({ cursorBlink: true, macOptionClickForcesSelection: true, altClickMovesCursor: false, fontSize: 14, fontFamily: terminalFontFamily(initial.host.font), scrollback: 10000, scrollSensitivity: 3, theme: { background, foreground: initial.host.foreground ?? TERMINAL_FOREGROUND, cursor: '#34d399', selectionBackground: '#245747' }, allowProposedApi: false });
     fit = new FitAddon(); term.loadAddon(fit); term.open(container); fit.fit();
     term.attachCustomKeyEventHandler(event => {
       if (shouldCopy(event.key, event.ctrlKey, event.metaKey, event.shiftKey, term.hasSelection())) { if (event.type === 'keydown') void copy(); return false; }

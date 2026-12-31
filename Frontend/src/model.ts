@@ -1,6 +1,6 @@
 import type { ProgramRecord } from './programStatus';
 import { appPath, relativePath } from './basePath';
-export type Host = { id: string; name: string; destination?: string; transport?: 'ssh' | 'local' | 'daemon'; daemon?: string; port?: number; dockerContext?: string; background?: string; tint?: string; projects: Project[]; services: Service[]; tools: string[] };
+export type Host = { id: string; name: string; destination?: string; transport?: 'ssh' | 'local' | 'daemon'; daemon?: string; port?: number; dockerContext?: string; background?: string; foreground?: string; font?: string; tint?: string; projects: Project[]; services: Service[]; tools: string[] };
 export type Project = { id: string;  name: string; dir: string; session?: string };
 export type Service = { id: string;  name: string; provider: 'systemd' | 'launchd' | 'docker' | 'compose'; target: string; directory?: string; files?: string[]; environmentFile?: string; plist?: string; logFiles?: string[]; userUnit?: boolean; sudo?: boolean };
 export type Tool = { id: string;  name: string; directory?: string; executable: string; arguments: string[]; altArguments?: string[]; yoloArguments?: string[]; session?: string };
@@ -88,6 +88,8 @@ export function sourceName(value: string): string { return value.trim().split('/
 export function hostSourceName(transport: Host['transport'], destination: string, daemon: string): string {
   return transport === 'local' ? 'localhost' : transport === 'daemon' ? daemon.trim() : destination.trim().split('@').at(-1) ?? '';
 }
+/** The tmux session a project uses unless it already has one: its URL ID, limited to tmux-safe characters. */
+export function projectSession(name: string): string { return nameID(name).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); }
 export function identify<T extends { name: string }>(item: T): T & { id: string } { return { ...item, id: nameID(item.name) }; }
 export function identifyConfig(config: Config): Config {
   return { ...config, tools: config.tools.map(identify), hosts: config.hosts.map(host => ({ ...identify(host), projects: host.projects.map(identify), services: host.services.map(identify) })) };

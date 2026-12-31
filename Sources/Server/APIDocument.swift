@@ -2464,6 +2464,13 @@ enum APIDocument {
           "background": {
             "type": "string"
           },
+          "foreground": {
+            "type": "string"
+          },
+          "font": {
+            "type": "string",
+            "maxLength": 64
+          },
           "tint": {
             "type": "string"
           },

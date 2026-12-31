@@ -200,12 +200,20 @@ import Darwin
 @Test func hostTintConfigurationRoundTripAndValidation() throws {
     var config = Configuration()
     var host = Host(name: "h", destination: "approved-host")
-    host.tint = "#c75b39"; config.hosts = [host]
+    host.tint = "#c75b39"; host.foreground = "#ffeedd"; host.font = "JetBrainsMono Nerd Font"; config.hosts = [host]
     try config.validate()
     let copy = try JSONDecoder().decode(Configuration.self, from: jsonEncoder.encode(config))
     #expect(copy.hosts.first?.tint == "#c75b39")
+    #expect(copy.hosts.first?.foreground == "#ffeedd"); #expect(copy.hosts.first?.font == "JetBrainsMono Nerd Font")
     config.hosts[0].tint = "invalid-color"
     #expect(throws: (any Error).self) { try config.validate() }
+    config.hosts[0].tint = nil; config.hosts[0].foreground = "red"
+    #expect(throws: (any Error).self) { try config.validate() }
+    config.hosts[0].foreground = nil
+    for font in ["", "a\"b", "a, b", "a;b", "a\n", String(repeating: "a", count: 65)] {
+        config.hosts[0].font = font
+        #expect(throws: (any Error).self) { try config.validate() }
+    }
 }
 
 @Test func explicitLocalTransportAndSafeArguments() async throws {
