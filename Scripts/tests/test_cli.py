@@ -2,6 +2,7 @@
 import json
 import os
 import pty
+import re
 import select
 import time
 from pathlib import Path
@@ -61,12 +62,12 @@ class CLICommandsTests(unittest.TestCase):
         self.assertIn('Use service', result.stderr)
 
     def test_bootstrap_and_reset_update_credentials_interactively(self):
-        def enter_password(command, password):
+        def enter_password(command, answers):
             master, slave = pty.openpty()
             process = subprocess.Popen([str(BINARY), command], env=self.env, stdin=slave,
                                        stdout=slave, stderr=slave, start_new_session=True)
             os.close(slave)
-            output = b''; entered = False; deadline = time.monotonic() + 10
+            output = b''; answers = list(answers); seen = 0; deadline = time.monotonic() + 10
             try:
                 while process.poll() is None and time.monotonic() < deadline:
                     if select.select([master], [], [], .1)[0]:
@@ -76,17 +77,22 @@ class CLICommandsTests(unittest.TestCase):
                             break
                         if not chunk: break
                         output += chunk
-                        if not entered and b'Administrator password' in output:
-                            os.write(master, password.encode() + b'\n'); entered = True
+                        # Each prompt discards earlier typing, so answer only once it appears.
+                        prompt = re.compile(rb'(Administrator password|Repeat the password)[^:]*: ').search(output, seen)
+                        if prompt and answers:
+                            seen = prompt.end(); os.write(master, answers.pop(0).encode() + b'\n')
                 self.assertEqual(process.wait(timeout=2), 0, output.decode(errors='replace'))
-                self.assertTrue(entered)
+                self.assertEqual(answers, [])
+                return output.decode(errors='replace')
             finally:
                 if process.poll() is None: process.kill(); process.wait()
                 os.close(master)
-        enter_password('bootstrap', 'fixture-initial-password')
+        output = enter_password('bootstrap', ['short', 'fixture-initial-password', 'fixture-initial-passwrod',
+                                              'fixture-initial-password', 'fixture-initial-password'])
+        self.assertIn('12–1024', output); self.assertIn('Passwords do not match', output)
         credentials = self.home / 'state/admin.json'
         first = credentials.read_bytes()
-        enter_password('reset', 'fixture-replacement-password')
+        enter_password('reset', ['fixture-replacement-password'] * 2)
         self.assertNotEqual(credentials.read_bytes(), first)
 
     def test_invalid_pairing_options_do_not_create_runtime_files(self):

@@ -33,6 +33,7 @@ def main():
             path = commands / command
             path.write_text('#!/bin/sh\nset -eu\nif [ "${1:-}" = --version ]; then printf \'%s\\n\' fixture-npm; exit 0; fi\nprintf "%s|%s|%s\\n" "$PWD" "${0##*/}" "$*" >> "$RUN_TEST_LOG"\n')
             path.chmod(0o755)
+        (commands/'agy').write_text('#!/bin/sh\nexit 1\n'); (commands/'agy').chmod(0o755)
         env = dict(os.environ, PATH=str(commands) + os.pathsep + os.environ['PATH'], RUN_TEST_LOG=str(log))
         for key in ['AELAB_HOME', 'AELAB_PORT', 'AELAB_ORIGIN', 'AELAB_PUBLIC', 'AELAB_BIND']:
             env.pop(key, None)
@@ -63,7 +64,7 @@ def main():
                                        cwd=root, env=command_env, stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
             os.close(slave)
             output = b''
-            prompted = False
+            prompted = repeated = False
             try:
                 ready = False
                 deadline = time.monotonic() + 20
@@ -77,6 +78,9 @@ def main():
                         assert attempt == 0, 'Existing credentials must not prompt for replacement'
                         os.write(master, (password + '\n').encode())
                         prompted = True
+                    if prompted and not repeated and b'Repeat the password' in output:
+                        os.write(master, (password + '\n').encode())
+                        repeated = True
                     if process.poll() is not None:
                         raise AssertionError(f'Server launch exited unexpectedly: {process.returncode}')
                     try:
@@ -104,6 +108,8 @@ def main():
                 credentials = (home / 'state/admin.json').read_bytes()
                 assert json.loads(config)['ttyButtons'] == json.loads((ROOT/'Docs/Config/aelab.example.json').read_text())['ttyButtons']
                 assert json.loads(config)['hosts'][0]['transport'] == 'local'
+                assert [tool['name'] for tool in json.loads(config)['tools']] == ['codex', 'claude', 'agy', 'pi', 'opencode']
+                assert 'agy' in json.loads(config)['hosts'][0]['tools'], 'Installed tools must start enabled'
                 if attempt == 0:
                     saved_config, saved_credentials = config, credentials
                 else:

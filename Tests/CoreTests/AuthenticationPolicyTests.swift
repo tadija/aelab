@@ -74,3 +74,15 @@ private final class PolicyClock: @unchecked Sendable {
         #expect(throws: (any Error).self) { _ = try Authentication.cookieName(invalid) }
     }
 }
+
+@Test func passwordRejectionsSayWhetherToRetypeOrWait() async throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: home) }
+    try FileManager.default.createDirectory(at: home.appendingPathComponent("state"), withIntermediateDirectories: true)
+    let clock = Date(), auth = Authentication(home: home, now: { clock })
+    try await auth.bootstrap("a long test password")
+    await #expect(throws: PasswordRejection.wrongPassword) { _ = try await auth.login("wrong password") }
+    // The right password is not checked during the wait either.
+    await #expect(throws: PasswordRejection.tooManyAttempts(seconds: 2)) { _ = try await auth.login("a long test password") }
+    #expect("\(PasswordRejection.tooManyAttempts(seconds: 1))" == "Too many attempts. Try again in 1 second")
+}

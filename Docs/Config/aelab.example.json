@@ -2,7 +2,7 @@
   "version": 1,
   "hosts": [
     {
-      "name": "localhost",
+      "name": "local",
       "transport": "local",
       "projects": [],
       "services": [],
@@ -25,9 +25,7 @@
           "name": "Gateway",
           "provider": "systemd",
           "target": "gateway.service",
-          "userUnit": true,
-          "project": "aelab",
-          "tool": "codex"
+          "userUnit": true
         }
       ],
       "tools": [
@@ -69,7 +67,7 @@
         }
       ],
       "tools": [
-        "approved-host-diagnostic"
+        "claude"
       ]
     },
     {
@@ -130,7 +128,7 @@
   ],
   "tools": [
     {
-      "name": "Codex",
+      "name": "codex",
       "executable": "codex",
       "arguments": [],
       "altArguments": [
@@ -141,24 +139,45 @@
       ]
     },
     {
-      "name": "Approved host diagnostic",
-      "executable": "/usr/local/bin/lab-diagnostic",
-      "arguments": []
-    },
-    {
-      "name": "Claude Code",
+      "name": "claude",
       "executable": "claude",
-      "arguments": []
+      "arguments": [],
+      "altArguments": [
+        "--resume"
+      ],
+      "yoloArguments": [
+        "--dangerously-skip-permissions"
+      ]
     },
     {
-      "name": "Pi",
+      "name": "agy",
+      "executable": "agy",
+      "arguments": [],
+      "altArguments": [
+        "--continue"
+      ],
+      "yoloArguments": [
+        "--dangerously-skip-permissions"
+      ]
+    },
+    {
+      "name": "pi",
       "executable": "pi",
-      "arguments": []
+      "arguments": [],
+      "altArguments": [
+        "--resume"
+      ]
     },
     {
-      "name": "OpenCode",
+      "name": "opencode",
       "executable": "opencode",
-      "arguments": []
+      "arguments": [],
+      "altArguments": [
+        "--continue"
+      ],
+      "yoloArguments": [
+        "--auto"
+      ]
     }
   ],
   "paths": [

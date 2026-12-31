@@ -34,6 +34,33 @@ import Testing
     }
 }
 
+@Test func firstRunEnablesInstalledSupportedToolsUnderTheirCommandNames() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let bin = root.appendingPathComponent("bin"), marker = root.appendingPathComponent("ran")
+    try FileManager.default.createDirectory(at: bin.appendingPathComponent("opencode"), withIntermediateDirectories: true)
+    for (name, mode) in [("claude", 0o700), ("agy", 0o700), ("pi", 0o600)] {
+        let path = bin.appendingPathComponent(name)
+        try Data("#!/bin/sh\ntouch \(quote(marker.path))\n".utf8).write(to: path)
+        try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: path.path)
+    }
+    let example = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Docs/Config/aelab.example.json")
+    var template = try ConfigStore.validateDocument(String(contentsOf: example, encoding: .utf8))
+    template.paths = []
+    let store = try ConfigStore(home: root.appendingPathComponent("home"))
+    try await store.initialize(template: template, searchPath: "\(bin.path)::relative")
+    var config = try await store.read().config
+    #expect(config.tools.map(\.name) == ["codex", "claude", "agy", "pi", "opencode"])
+    #expect(config.tools.allSatisfy { $0.name == $0.executable && $0.id == $0.name })
+    #expect(config.hosts.map(\.tools) == [["claude", "agy"]])
+    #expect(!FileManager.default.fileExists(atPath: marker.path))
+    // Disabling or removing a tool lasts: later starts never enable it again.
+    config.hosts[0].tools = ["agy"]; config.tools.removeAll { $0.id == "claude" }
+    try await store.write(config, expected: store.read().revision)
+    try await store.initializeIfNeeded(template: template)
+    #expect(try await store.read().config.hosts[0].tools == ["agy"])
+    #expect(try await !store.read().config.tools.contains { $0.id == "claude" })
+}
 
 private func tool(_ id: String, executable: String = "/bin/sh") throws -> Tool {
     try JSONDecoder().decode(Tool.self, from: JSONSerialization.data(withJSONObject: ["id":id,"name":id,"executable":executable,"arguments":["-c","printf safe"],"directory":"/tmp"]))

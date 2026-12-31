@@ -7,7 +7,8 @@ brew install tadija/tap/aelab
 aelab server
 ```
 
-First start adds localhost and asks for an administrator password in your terminal.
+First start adds localhost, enables the supported tools it finds
+(`codex`, `claude`, `agy`, `pi`, `opencode`) and asks for a new administrator password, twice, in your terminal.
 Open <http://localhost:2108> and sign in. Stop with Ctrl+C. Use `--home PATH` and
 `--port PORT` to choose a runtime home and port. Add `--service` to run in the
 background; see [service management](#background-services).

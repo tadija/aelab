@@ -2,6 +2,16 @@ import Foundation
 import Crypto
 import _CryptoExtras
 
+/// Why a password check failed, safe to show on the login page.
+public enum PasswordRejection: Error, Equatable, CustomStringConvertible, Sendable {
+    case wrongPassword, tooManyAttempts(seconds: Int)
+    public var description: String {
+        switch self {
+        case .wrongPassword: "Wrong password"
+        case .tooManyAttempts(let seconds): "Too many attempts. Try again in \(seconds) second\(seconds == 1 ? "" : "s")"
+        }
+    }
+}
 public struct PasswordRecord: Codable, Sendable {
     public let salt: String
     public let hash: String
@@ -11,8 +21,11 @@ public struct PasswordRecord: Codable, Sendable {
         guard let key = try? KDF.Insecure.PBKDF2.deriveKey(from: Data(password.utf8), salt: salt, using: .sha256, outputByteCount: 32, unsafeUncheckedRounds: iterations) else { return Data() }
         return key.withUnsafeBytes { Data($0) }
     }
-    public init(password: String) throws {
+    public static func validate(_ password: String) throws {
         guard password.count >= 12, password.utf8.count <= 1024 else { throw AEError("Use a password of 12–1024 characters") }
+    }
+    public init(password: String) throws {
+        try Self.validate(password)
         let bytes = randomBytes(32); salt = bytes.base64EncodedString(); iterations = 600_000
         hash = Self.derive(password, salt: bytes, iterations: iterations).base64EncodedString()
     }
@@ -64,7 +77,8 @@ public actor Authentication {
         failures = 0; retryAt = .distantPast
     }
     private func verify(_ password: String) async throws -> String {
-        guard !verifying, now() >= retryAt else { throw AEError("Login rate limit; try again later") }
+        let wait = retryAt.timeIntervalSince(now())
+        guard !verifying, wait <= 0 else { throw PasswordRejection.tooManyAttempts(seconds: max(1, Int(wait.rounded(.up)))) }
         // Reserve a slot before yielding to password hashing, including concurrent requests.
         verifying = true
         defer { verifying = false }
@@ -72,7 +86,7 @@ public actor Authentication {
         let credentialData = try Data(contentsOf: file)
         let record = try JSONDecoder().decode(PasswordRecord.self, from: credentialData)
         let valid = await Task.detached { record.verify(password) }.value
-        guard valid else { failures += 1; retryAt = now().addingTimeInterval(min(60, pow(2, Double(min(failures, 6))))); throw AEError("Invalid password") }
+        guard valid else { failures += 1; retryAt = now().addingTimeInterval(min(60, pow(2, Double(min(failures, 6))))); throw PasswordRejection.wrongPassword }
         guard try Data(contentsOf: file) == credentialData else { throw AEError("Credentials changed; sign in again") }
         failures = 0
         return revision(credentialData)

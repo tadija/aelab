@@ -56,7 +56,7 @@ def main():
                                        cwd=work, env=env, stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
             os.close(slave)
             output = b''
-            prompted = ready = False
+            prompted = repeated = ready = False
             try:
                 deadline = time.monotonic() + 30
                 while time.monotonic() < deadline:
@@ -69,6 +69,9 @@ def main():
                         assert attempt == 0, 'Existing credentials must not prompt again'
                         os.write(master, (password+'\n').encode())
                         prompted = True
+                    if prompted and not repeated and b'Repeat the password' in output:
+                        os.write(master, (password+'\n').encode())
+                        repeated = True
                     if process.poll() is not None:
                         break
                     try:

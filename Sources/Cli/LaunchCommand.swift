@@ -82,7 +82,7 @@ enum LaunchCommand {
                   url.scheme == "https" || (["localhost", "127.0.0.1", "::1"].contains(url.host!) && ["localhost", "127.0.0.1", "::1"].contains(bind)) else { throw AEError("Use an exact HTTP(S) AELAB_ORIGIN; non-loopback servers require HTTPS") }
             let store = try ConfigStore(home: options.home)
             try await store.initializeIfNeeded(template: RuntimePaths.initialConfiguration())
-            if !FileManager.default.fileExists(atPath: options.home.appendingPathComponent("state/admin.json").path) { try await Authentication(home: options.home).bootstrap(CLI.password()) }
+            if !FileManager.default.fileExists(atPath: options.home.appendingPathComponent("state/admin.json").path) { try await Authentication(home: options.home).bootstrap(CLI.newPassword()) }
             environment.merge(["AELAB_HOME": options.home.path, "AELAB_PORT": options.port, "AELAB_ORIGIN": origin, "AELAB_PUBLIC": assets, "AELAB_BIND": bind, "AELAB_BASE_PATH": base.value]) { _, new in new }
             if let cookieName = env["AELAB_COOKIE_NAME"] { environment["AELAB_COOKIE_NAME"] = try Authentication.cookieName(cookieName) }
             if let socket = env["SSH_AUTH_SOCK"] { environment["SSH_AUTH_SOCK"] = socket }

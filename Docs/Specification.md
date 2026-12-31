@@ -19,7 +19,7 @@ Scope is host operations and interactive terminals, not a general monitoring, de
 
 The source of truth is `$AELAB_HOME/config/aelab.json`, schema `version: 1`. Root collections are `hosts`, `tools`, `paths` and `ttyButtons`. Tools are defined once centrally. Hosts own projects/services and hold `tools` arrays of enabled IDs. Empty collections may be omitted. Reject unknown configuration keys, invalid references and unsupported versions; ship no compatibility aliases or automatic migrations.
 
-- Hosts: name, transport, SSH destination/port where applicable and optional tint/background. Local hosts omit destination/port. New homes include an explicit local localhost host.
+- Hosts: name, transport, SSH destination/port where applicable and optional tint/background. Local hosts omit destination/port. New homes include an explicit local localhost host, define every supported tool (`codex`, `claude`, `agy`, `pi`, `opencode`) under its command name, and enable those installed on it. The shipped example supplies the definitions. Detection checks files in the shared `paths` and PATH without running them, and happens only when the configuration is created.
 - Shared `paths`: up to 64 unique absolute directories, prepended literally to inherited PATH on every host for discovery, operations and terminals. Reject colons/control characters; never evaluate shell expressions. Set Homebrew paths first.
 - Projects: name, absolute path under `dir`, optional stable tmux session.
 - Services: name, provider (`systemd`, `launchd`, `docker`, `compose`), native target, with no terminal project/tool references. Compose adds absolute directory/files/environment-file paths; systemd may explicitly select user units or `sudo -n` for lifecycle actions.
@@ -157,7 +157,7 @@ Preserve daemon settings and credentials after first setup; reject conflicting e
 
 ## Authentication and safety
 
-One administrator account, salted PBKDF2 password hashing, HttpOnly/SameSite cookies, 30-day sessions renewed during browser activity, exact Origin and CSRF checks for mutations. Require TLS outside loopback. Terminal tickets are short-lived, owner-bound and single-use. Reauthorize active terminal connections; cap concurrency/output and enforce timeouts/cancellation.
+One administrator account, salted PBKDF2 password hashing, HttpOnly/SameSite cookies, 30-day sessions renewed during browser activity, setup and reset prompts that ask for the new password twice, exact Origin and CSRF checks for mutations. Require TLS outside loopback. Terminal tickets are short-lived, owner-bound and single-use. Reauthorize active terminal connections; cap concurrency/output and enforce timeouts/cancellation.
 
 Keep config, credentials, section state and audit files private; use atomic writes. Audit configuration changes, lifecycle actions, terminal opens and tmux deletion without recording secrets or terminal contents. Local reset revokes sessions. The editor and generated API documentation require authentication.
 
@@ -211,7 +211,7 @@ Use resource-based URLs with direct JSON responses and no compatibility aliases.
 - `GET /directories?path=...` lists host directories (default home).
 - `POST /projects` prepares a supplied project directory; `/api/state/sections` reads/writes dashboard collapse state outside the main configuration.
 
-Errors use `{error: {code, message}}`: missing/expired login is `401 authentication_required`, failed login `401 login_failed`, rejected Origin `403 origin_rejected`, missing/invalid CSRF `403 csrf_required`, invalid requests `400 invalid_request`, and stale saves `409 revision_conflict`. Syntax and configuration validation always precede persistence. Terminal request bodies cannot override URL host identity; window requests cannot override the session in the URL.
+Errors use `{error: {code, message}}`: missing/expired login is `401 authentication_required`, failed login `401 login_failed` (the message distinguishes a wrong password from too many attempts, with the seconds left), rejected Origin `403 origin_rejected`, missing/invalid CSRF `403 csrf_required`, invalid requests `400 invalid_request`, and stale saves `409 revision_conflict`. Syntax and configuration validation always precede persistence. Terminal request bodies cannot override URL host identity; window requests cannot override the session in the URL.
 
 Maintain the explicit OpenAPI contract in `Docs/openapi.json`. Embed it with `Scripts/generate-api.py`; `--check` verifies route coverage, schema references, path parameters and synchronized output. Serve authenticated documentation at `/api/docs` and the schema at `/api/docs/openapi.json`, including request/response models, authentication, Origin/CSRF and conflict handling. Describe the terminal WebSocket protocol alongside HTTP endpoints. Generate paths and each path’s methods in alphabetical order. The reference page shares the dashboard palette stylesheet, system fonts and panel styling, with an overview-theme preference and light/dark toggle. Group host endpoints under one collapsed `/api/hosts/{host}` item, with Host & discovery, Services and Shells subsections. Keep each operation independently expandable. Do not add a documentation framework.
 

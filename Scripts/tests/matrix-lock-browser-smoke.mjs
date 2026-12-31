@@ -82,7 +82,9 @@ try {
   await expect(password).toHaveValue(''); await expect(password).toBeFocused();
   await password.fill('wrong0+++');
   await screen.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(screen.getByRole('alert')).toContainText('Password rejected');
+  await expect(screen.getByRole('alert')).toContainText('Wrong password');
+  await screen.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(screen.getByRole('alert')).toContainText(/Too many attempts\. Try again in \d seconds?/);
   await expect(screen).toBeVisible(); await expect(password).toBeFocused();
   expect((await context.request.get(origin + base + '/api/config')).status()).toBe(200);
   await page.keyboard.press('Shift+Tab');

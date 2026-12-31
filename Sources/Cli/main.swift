@@ -95,7 +95,7 @@ import Darwin
             print("Configuration ready at \(homePath)/config/aelab.json")
         case "bootstrap", "reset":
             guard args.isEmpty else { throw AEError("Use aelab \(action)") }
-            let entered = try password(); let auth = Authentication(home: home)
+            let entered = try newPassword(); let auth = Authentication(home: home)
             if action == "bootstrap" { try await auth.bootstrap(entered) } else { try await auth.reset(entered) }
             print("Administrator password saved")
         case "config":
@@ -165,9 +165,19 @@ import Darwin
         default: throw AEError("Unknown command; see aelab help")
         }
     }
-    static func password() throws -> String {
+    /// Asks twice, since typing is hidden, and starts over after a mistake.
+    static func newPassword() throws -> String {
+        for _ in 1...5 {
+            let entered = try password("Administrator password (12+ characters): ")
+            do { try PasswordRecord.validate(entered) } catch { print("\(error)"); continue }
+            if try password("Repeat the password: ") == entered { return entered }
+            print("Passwords do not match")
+        }
+        throw AEError("Password not saved; run the command again")
+    }
+    private static func password(_ prompt: String) throws -> String {
         // Password never appears in argv/environment/logs.
-        guard isatty(STDIN_FILENO) == 1, let pointer = getpass("Administrator password (12+ characters): ") else { throw AEError("Password entry requires an interactive terminal") }
+        guard isatty(STDIN_FILENO) == 1, let pointer = getpass(prompt) else { throw AEError("Password entry requires an interactive terminal") }
         return String(cString: pointer)
     }
     static func usage() { print(CommandHelp.overview) }

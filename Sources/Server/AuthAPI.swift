@@ -30,7 +30,7 @@ struct AuthAPI: Sendable {
                 let body = try await decode(Login.self, request)
                 let session: LoginSession
                 do { session = try await auth.login(body.password) }
-                catch { throw APIError(status: .unauthorized, code: "login_failed", message: "Login failed or rate limited") }
+                catch { throw APIError(status: .unauthorized, code: "login_failed", message: (error as? PasswordRejection)?.description ?? "Sign-in failed. Try again later") }
                 return try sessionResponse(session)
             } catch { return failure(error) }
         }
@@ -40,7 +40,7 @@ struct AuthAPI: Sendable {
                 struct Verify: Decodable { let password: String }
                 let body = try await decode(Verify.self, request)
                 do { try await auth.verifySessionPassword(token: session.token, csrf: session.csrf, password: body.password) }
-                catch { throw APIError(status: .forbidden, code: "password_rejected", message: "Password rejected or rate limited") }
+                catch { throw APIError(status: .forbidden, code: "password_rejected", message: (error as? PasswordRejection)?.description ?? "Password check failed. Try again later") }
                 return try json(["ok": true])
             } catch { return failure(error) }
         }
@@ -50,7 +50,7 @@ struct AuthAPI: Sendable {
                 struct Change: Decodable { let password: String; let replacement: String }
                 let body = try await decode(Change.self, request)
                 do { try await auth.changePassword(current: body.password, replacement: body.replacement) }
-                catch { throw APIError(status: .forbidden, code: "password_rejected", message: "Password change rejected; check the current password, use 12–1024 bytes for the new password, or try again later") }
+                catch { throw APIError(status: .forbidden, code: "password_rejected", message: (error as? PasswordRejection)?.description ?? "Password change rejected; use 12–1024 characters for the new password, or try again later") }
                 return try json(["ok": true])
             } catch { return failure(error) }
         }

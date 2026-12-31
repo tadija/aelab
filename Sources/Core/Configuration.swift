@@ -256,11 +256,22 @@ public actor ConfigStore {
         let config = try JSONDecoder().decode(Configuration.self, from: data); try config.validate()
         return ConfigSnapshot(config: config, revision: revision(data))
     }
-    public func initialize(template: Configuration? = nil) throws {
+    /// The template supplies the supported tools; those installed on this machine start enabled.
+    public func initialize(template: Configuration? = nil, searchPath: String = ProcessInfo.processInfo.environment["PATH"] ?? "") throws {
         let path = home.appendingPathComponent("config/aelab.json")
         guard !FileManager.default.fileExists(atPath: path.path) else { throw AEError("Configuration already exists") }
         var config = template ?? Configuration(); config.hosts = [Host(name: "localhost", transport: .local)]
+        let directories = config.paths + searchPath.split(separator: ":").map(String.init)
+        config.hosts[0].tools = config.tools.filter { Self.isInstalled($0.executable, directories: directories) }.map(\.id)
         try write(config, expected: nil)
+    }
+    /// Checks files only; candidates are never run.
+    private static func isInstalled(_ executable: String, directories: [String]) -> Bool {
+        let candidates = executable.hasPrefix("/") ? [executable] : directories.filter { $0.hasPrefix("/") }.map { "\($0)/\(executable)" }
+        return candidates.contains { path in
+            var directory: ObjCBool = false
+            return FileManager.default.fileExists(atPath: path, isDirectory: &directory) && !directory.boolValue && FileManager.default.isExecutableFile(atPath: path)
+        }
     }
     /// First-run/update setup never replaces existing entries or credentials.
     public func initializeIfNeeded(template: Configuration? = nil) throws {
