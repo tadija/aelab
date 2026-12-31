@@ -36,6 +36,8 @@ try {
   await form.getByLabel('Name', { exact: true }).press('Escape'); await expect(form).toHaveCount(0);
   await page.getByRole('button', { name: 'Configuration', exact: true }).click();
   const editor = page.getByRole('dialog', { name: 'Main configuration', exact: true });
+  await expect(editor.getByRole('group', { name: 'Main configuration tree' })).toBeVisible();
+  await editor.getByRole('button', { name: 'Code', exact: true }).click();
   await expect(editor.getByLabel('Main configuration JSON')).toBeEnabled();
   await editor.getByLabel('Main configuration JSON').press('Escape'); await expect(editor).toHaveCount(0);
   await page.getByRole('button', { name: 'Configuration', exact: true }).click();

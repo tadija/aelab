@@ -9,8 +9,8 @@ A single [Swift](https://www.swift.org/) executable provides the CLI, [Hummingbi
 - Projects, shared tools, enabled per host; per-host themes and a responsive grid of cards.
 - systemd, launchd, Docker and Compose status, logs and lifecycle controls.
 - Browser shells, pinned terminals and persistent tmux sessions, with deep links, clipboard, custom colors, file dropping and screenshot pasting.
-- [Matrix rain](Frontend/src/matrix-rain/README.md) from the logo, or a password-gated privacy screen from Lock.
-- Configuration forms, a validated configuration editor, and a host directory picker.
+- [Matrix rain](Frontend/src/matrix-rain/README.md) from the aelab title, or a password-gated privacy screen from Lock.
+- Configuration forms, a validated configuration editor with tree and code views, and a host directory picker.
 - Admin login, SSH keys/agent authentication, strict host verification, paired TLS daemons and audit records.
 
 ## Screenshots

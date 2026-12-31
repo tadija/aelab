@@ -39,7 +39,7 @@
   }
   function toggle() { changing = !changing; replacement = ''; confirmation = ''; message = ''; input?.focus(); }
 </script>
-<div class="login-heading"><div class="brand">{#if screensaver}<button type="button" class="tint-trigger" title="Screensaver" aria-label="Screensaver" onclick={screensaver}><Logo {color} /></button>{:else}<span class="tint-trigger" aria-hidden="true"><Logo {color} /></span>{/if}<h1>aelab</h1></div><span class="muted login-tagline">your lab, connected</span></div>
+<div class="login-heading"><div class="brand"><span class="tint-trigger" aria-hidden="true"><Logo {color} /></span><h1>{#if screensaver}<button type="button" title="Matrix rain" aria-label="Screensaver" onclick={screensaver}>aelab</button>{:else}aelab{/if}</h1></div><span class="muted login-tagline">your lab, connected</span></div>
 <form class="login-form" autocomplete="off" onsubmit={save}>
   <input bind:this={input} type={changing || !supportsMask ? 'password' : 'text'} class:masked-password={!changing && supportsMask} aria-label="Administrator password" autocapitalize="none" autocorrect="off" spellcheck={false} oncopy={event => { if (!changing) event.preventDefault(); }} oncut={event => { if (!changing) event.preventDefault(); }} placeholder={changing ? 'Current password' : 'Password'} autocomplete={changing ? 'current-password' : 'off'} required bind:value={password} disabled={busy || saving} />
   <button type="button" class="icon-button" title={changing ? 'Cancel password change' : 'Change password'} aria-label={changing ? 'Cancel password change' : 'Change password'} aria-pressed={changing} onclick={toggle} disabled={busy || saving}><Icon name="key" /></button>

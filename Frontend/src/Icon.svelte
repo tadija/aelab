@@ -1,6 +1,7 @@
 <script lang="ts">
-  let { name }: { name: 'arrow-up' | 'key' | 'code' | 'settings' | 'logout' | 'close' | 'reload' | 'validate' | 'save' | 'edit' | 'filter' | 'chevron' | 'wrap' | 'grip' | 'folder' | 'folder-open' | 'upload' | 'lock' } = $props();
+  let { name }: { name: 'theme' | 'arrow-up' | 'key' | 'code' | 'settings' | 'logout' | 'close' | 'reload' | 'validate' | 'save' | 'edit' | 'filter' | 'chevron' | 'wrap' | 'grip' | 'folder' | 'folder-open' | 'upload' | 'lock' } = $props();
   const paths = {
+    theme: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18',
     'arrow-up': 'M12 20V4m-7 7 7-7 7 7',
     key: 'M15 3a6 6 0 1 1-4 10L3 21H1v-4l8-8a6 6 0 0 1 6-6ZM17 7h.01',
     lock: 'M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5zM12 14v3',
@@ -18,4 +19,4 @@
     edit: 'm4 16-1 5 5-1L21 7l-4-4L4 16m10-10 4 4'
   };
 </script>
-<svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>
+<svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={paths[name]} />{#if name === 'theme'}<path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" />{/if}</svg>

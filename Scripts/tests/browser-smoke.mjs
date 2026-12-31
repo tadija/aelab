@@ -104,6 +104,8 @@ try {
   await expect(hostRow).toHaveCount(0);
   await page.getByRole('button', { name: 'Configuration', exact: true }).click();
   const editor = page.getByRole('dialog', { name: 'Main configuration', exact: true });
+  // The chosen mode is remembered, so later openings start in Code too.
+  await editor.getByRole('button', { name: 'Code', exact: true }).click();
   const text = editor.getByLabel('Main configuration JSON');
   await expect(text).not.toHaveValue('');
   const sourceText = await text.inputValue();

@@ -231,6 +231,9 @@ form .actions {
   margin-top: 20px;
 }
 
+/* Long forms scroll in short windows; keep Save and Cancel in view. */
+.dialog>form>.actions { position: sticky; bottom: -24px; z-index: 1; margin-bottom: -24px; padding: 12px 0 24px; background: var(--panel); }
+
 form .actions .delete-action {
   margin-right: auto;
   color: #ffb6c1;
@@ -270,14 +273,17 @@ form .actions .delete-action {
   transform: translateY(-2px);
 }
 
-.brand a {
+.brand h1 button {
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--text);
-  font-weight: 700;
+  font: inherit;
+  letter-spacing: inherit;
 }
 
-.brand a:hover {
+.brand h1 button:hover {
   color: var(--accent);
-  text-decoration: none;
 }
 
 .tint-trigger {
@@ -298,6 +304,10 @@ form .actions .delete-action {
   border-radius: 50%;
 }
 button.tint-trigger { padding: 0; border: 0; background: transparent; border-radius: 50%; }
+.tint-trigger.disabled, .login .tint-trigger { cursor: default; }
+/* The native picker opens from, and is anchored to, the logo drawn beneath it. */
+.tint-trigger input[type=color] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.tint-trigger:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 50%; }
 
 .discovery-filter {
   flex-direction: row;
@@ -460,12 +470,6 @@ button:has(>.icon) {
   box-shadow: 0 8px 24px #0005;
 }
 
-.launch-options hr {
-  border: 0;
-  border-top: 1px solid var(--border);
-  width: 100%;
-}
-
 .launch-options button {
   text-align: left;
   background: var(--panel);
@@ -545,16 +549,16 @@ button:has(>.icon) {
   color: #185780;
 }
 
-.config-editor>.actions {
-  margin-top: 24px;
-  justify-content: flex-end;
-}
+/* The document takes the height left over, so the toolbar and messages stay visible in short windows. */
+.config-editor { display: flex; flex-direction: column; max-height: calc(100dvh - 40px); overflow: hidden; }
+.config-editor>* { flex: none; }
+.config-editor>.config-field { flex: 0 1 64vh; min-height: 0; margin: 14px 0 0; grid-template-rows: minmax(0,1fr); }
+.config-editor>p { margin: 12px 0 0; max-height: 30%; overflow: auto; }
 
 /* Editors */
 .json-editor {
   position: relative;
-  height: 64vh;
-  min-height: 220px;
+  height: 100%;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg);
@@ -628,6 +632,47 @@ button:has(>.icon) {
 
 :root[data-theme=light] .json-literal {
   color: #7a3a9c;
+}
+
+.editor-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.editor-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; }
+.editor-title h2, .editor-title p { margin: 0; }
+.editor-heading>.actions { margin-left: auto; }
+@media (max-width:600px) { .editor-title { order: 1; flex-basis: 100%; } }
+.editor-heading .shell-segments button[aria-pressed=true] { color: var(--text); background: var(--control); font-weight: 700; }
+
+.json-tree {
+  height: 100%;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  font: 13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+.json-tree ul { display: block; margin: 0; }
+.json-tree ul ul { margin-left: 9px; padding-left: 14px; border-left: 1px solid var(--border); }
+.json-tree li { padding: 0; border: 0; border-radius: 0; background: none; }
+.tree-line { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 2px 4px; border-radius: 6px; }
+.tree-line:hover, .tree-line:focus-within { background: var(--control); }
+.tree-name { flex: 0 0 auto; min-width: 9.5em; max-width: 45%; overflow-wrap: anywhere; color: var(--muted); }
+.tree-index { min-width: 2em; }
+.tree-toggle { display: inline-flex; align-items: center; gap: 7px; padding: 3px 0; border: 0; background: none; color: var(--text); font-weight: 600; text-align: left; }
+.tree-toggle:hover { background: none; }
+.tree-count { padding: 0 6px; border-radius: 999px; background: var(--control); color: var(--muted); font-weight: 400; }
+.tree-value { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tree-value input:not([type=checkbox]):not([type=color]), .tree-value select { flex: 1; min-width: 0; padding: 3px 8px; }
+.tree-value input[type=checkbox] { align-self: center; }
+.tree-actions { flex-wrap: nowrap; gap: 2px; margin-left: auto; opacity: .55; }
+.tree-line:hover .tree-actions, .tree-line:focus-within .tree-actions { opacity: 1; }
+.tree-actions button { display: inline-flex; padding: 3px; border-color: transparent; background: none; }
+.tree-actions .tree-up svg { transform: rotate(180deg); }
+.tree-add { margin: 4px 0 8px; }
+.tree-add button, .tree-add select { padding: 3px 9px; color: var(--muted); border-style: dashed; background: none; }
+.tree-add option { background: var(--panel); color: var(--text); }
+@media (max-width:600px) {
+  .tree-line { flex-wrap: wrap; }
+  .tree-name:not(.tree-toggle):not(.tree-index) { min-width: 100%; }
 }
 
 .config-field {

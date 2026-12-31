@@ -131,6 +131,19 @@
   }
   let hostTints = $state<Record<string, string>>({});
   function tintFor(item?: Host) { return item ? validTint(hostTints[item.id] ?? localStorage.getItem(`aelab-tint:${item.id}`) ?? item.tint) : undefined; }
+  const DEFAULT_TINT = '#2dd4bf';
+  // The picker previews every intermediate color; save only the final one.
+  async function saveTint(id: string, value: string) {
+    if (!id || !validTint(value)) return;
+    try {
+      await configuration.update(config => {
+        const item = config.hosts.find(item => item.id === id);
+        if (!item) throw new Error('Host was removed. Reload configuration.');
+        item.tint = value;
+      });
+      hostTints[id] = value; localStorage.setItem(`aelab-tint:${id}`, value);
+    } catch (e) { delete hostTints[id]; reportError(e); }
+  }
   $effect(() => {
     const tint = matrixActive ? lockAppearance.foreground : hostTint;
     if ((selected || matrixActive) && tint) document.documentElement.style.setProperty('--accent', tint);
@@ -374,7 +387,7 @@
 {:else}
   <main class="dashboard">
     <div class="dashboard-content">
-    <header class="topbar"><div class="brand"><button class="tint-trigger" title="Screensaver" aria-label="Screensaver" onclick={startScreensaver}><Logo /></button><h1><a href={appPath('/')} onclick={(e) => { e.preventDefault(); choose(''); }}>aelab</a></h1></div>{#if host}<div class="host-launch"><span class="host-identity">{#if observation?.platform}<small class="host-platform label-chip">{observation.platform}</small>{/if}<button class="label-chip" title="Edit host" onclick={() => { launchMenu = false; form = { kind: 'hosts', existing: host }; }}>{observation?.hostname ?? (pending[selected] ? 'loading...' : 'Hostname unavailable')}</button></span><div class="launch-menu" bind:this={launchContainer}><button aria-label="Host launch menu" aria-expanded={launchMenu} onclick={() => launchMenu = !launchMenu}>+</button>{#if launchMenu}<div class="launch-options"><button onclick={() => { launchMenu = false; open({}); }}>Shell</button><button onclick={() => { launchMenu = false; open({ persistent: true }); }}>tmux</button>{#if tools.some(t => !yolo || t.yoloArguments !== undefined)}<hr /><small>Tools</small>{#each tools.filter(t => !yolo || t.yoloArguments !== undefined) as tool}<button disabled={!tool.directory && !observation?.home} class:alt-launch={altHeld && tool.altArguments !== undefined} onclick={event => { launchMenu = false; openTool(tool, event.altKey && tool.altArguments !== undefined); }}>{tool.name}{#if altHeld && tool.altArguments !== undefined}<span class="alt-label">ALT</span>{/if}</button>{/each}{/if}</div>{/if}</div><button class="yolo-toggle" aria-label="YOLO mode" title="YOLO mode for new sessions" aria-pressed={yolo} onclick={() => yolo = !yolo}>YOLO</button></div>{/if}<div class="actions"><button onclick={toggleTheme} aria-label="Toggle theme" title="Theme">◐</button><button aria-label="Configuration" title="Configuration" onclick={() => editorOpen = true}><Icon name="settings" /></button><button bind:this={lockLauncher} aria-label="Lock" title="Lock" onclick={lock}><Icon name="lock" /></button><button aria-label="Sign out" title="Exit" onclick={logout}><Icon name="logout" /></button></div></header>
+    <header class="topbar"><div class="brand"><label class="tint-trigger" class:disabled={!host} title={host ? 'Host tint' : 'Select a host to change its tint'}><Logo />{#key selected}<input type="color" aria-label="Host tint" disabled={!host} value={hostTint ?? DEFAULT_TINT} oninput={event => hostTints[selected] = event.currentTarget.value} onchange={event => { void saveTint(selected, event.currentTarget.value); }} />{/key}</label><h1><button title="Matrix rain" aria-label="Screensaver" onclick={startScreensaver}>aelab</button></h1></div>{#if host}<div class="host-launch"><span class="host-identity">{#if observation?.platform}<small class="host-platform label-chip">{observation.platform}</small>{/if}<button class="label-chip" title="Edit host" onclick={() => { launchMenu = false; form = { kind: 'hosts', existing: host }; }}>{observation?.hostname ?? (pending[selected] ? 'loading...' : 'Hostname unavailable')}</button></span><div class="launch-menu" bind:this={launchContainer}><button aria-label="Host launch menu" aria-expanded={launchMenu} onclick={() => launchMenu = !launchMenu}>+</button>{#if launchMenu}<div class="launch-options"><small>Sessions</small><button onclick={() => { launchMenu = false; open({}); }}>Shell</button><button onclick={() => { launchMenu = false; open({ persistent: true }); }}>tmux</button>{#each tools.filter(t => !yolo || t.yoloArguments !== undefined) as tool}<button disabled={!tool.directory && !observation?.home} class:alt-launch={altHeld && tool.altArguments !== undefined} onclick={event => { launchMenu = false; openTool(tool, event.altKey && tool.altArguments !== undefined); }}>{tool.name}{#if altHeld && tool.altArguments !== undefined}<span class="alt-label">ALT</span>{/if}</button>{/each}</div>{/if}</div><button class="yolo-toggle" aria-label="YOLO mode" title="YOLO mode for new sessions" aria-pressed={yolo} onclick={() => yolo = !yolo}>YOLO</button></div>{/if}<div class="actions"><button onclick={toggleTheme} aria-label="Toggle theme" title="Theme"><Icon name="theme" /></button><button aria-label="Configuration" title="Configuration" onclick={() => editorOpen = true}><Icon name="settings" /></button><button bind:this={lockLauncher} aria-label="Lock" title="Lock" onclick={lock}><Icon name="lock" /></button><button aria-label="Sign out" title="Exit" onclick={logout}><Icon name="logout" /></button></div></header>
 
 
     {#if error}<p class="error" role="alert">{error} <button onclick={() => error = ''}>×</button></p>{/if}
