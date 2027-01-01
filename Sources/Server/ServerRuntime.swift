@@ -10,7 +10,8 @@ public enum ServerRuntime {
         if Array(CommandLine.arguments.dropFirst()) == ["--build"] { print(AelabVersion.build); return }
         let env = ProcessInfo.processInfo.environment
         let home = URL(fileURLWithPath: env["AELAB_HOME"] ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".aelab").path)
-        let store = try ConfigStore(home: home); _ = try await store.read()
+        let store = try ConfigStore(home: home); let startup = try await store.read().config
+        if let notice = startup.unknownKeysNotice { print(notice) }
         let auth = Authentication(home: home); let operations = Operations(store: store); let terminals = try TerminalRegistry(home: home)
         try await terminals.retainHosts(Set(try await store.read().config.hosts.map(\.id)))
         try await terminals.reap { await auth.isCurrentOwner($0) }

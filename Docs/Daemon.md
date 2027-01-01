@@ -26,7 +26,7 @@ This uses systemd on Linux or a LaunchAgent on macOS. It references the checkout
 
 ## Install for checkout-independent operation
 
-If you want all commands available from PATH, install the complete application (this also requires Node 26+ and Python 3):
+If you want all commands available from PATH, install the complete application (this also requires Python 3, and Node 26+ with npm unless you build a [release](Installation.md#build-from-source)):
 
 ```sh
 ./.ae install

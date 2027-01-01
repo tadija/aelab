@@ -33,14 +33,14 @@ public struct Host: Codable, Sendable, Identifiable {
     public var projects: [Project] = []
     public var services: [Service] = []
     public var tools: [String] = []
+    public var unknown: UnknownKeys = [:]
     public init(name: String, destination: String = "", port: Int? = nil, transport: HostTransport? = nil) {
         self.name = name; self.destination = destination; self.port = port; self.transport = transport
     }
     enum CodingKeys: String, CodingKey, CaseIterable { case name, destination, transport, daemon, port, background, foreground, font, tint, projects, services, tools, dockerContext }
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        let unknown = Set(try decoder.container(keyedBy: ConfigurationKey.self).allKeys.map(\.stringValue)).subtracting(CodingKeys.allCases.map(\.rawValue)).subtracting(["plugins"])
-        guard unknown.isEmpty else { throw AEError("Unknown host keys: \(unknown.sorted().joined(separator: ", "))") }
+        unknown = try UnknownKeys(from: decoder, besides: CodingKeys.self, retired: ["plugins"])
         name = try c.decode(String.self, forKey: .name)
         projects = try c.decodeIfPresent([Project].self, forKey: .projects) ?? []
         services = try c.decodeIfPresent([Service].self, forKey: .services) ?? []
@@ -63,6 +63,7 @@ public struct Host: Codable, Sendable, Identifiable {
         try c.encodeIfPresent(transport, forKey: .transport); try c.encodeIfPresent(port, forKey: .port)
         try c.encodeIfPresent(background, forKey: .background); try c.encodeIfPresent(tint, forKey: .tint)
         try c.encodeIfPresent(foreground, forKey: .foreground); try c.encodeIfPresent(font, forKey: .font)
+        try unknown.encodeKeys(to: encoder)
     }
 }
 public struct Project: Codable, Sendable, Identifiable {
@@ -70,7 +71,24 @@ public struct Project: Codable, Sendable, Identifiable {
     public var name: String
     public var directory: String
     public var session: String?
-    enum CodingKeys: String, CodingKey { case name, directory = "dir", session }
+    public var unknown: UnknownKeys = [:]
+    enum CodingKeys: String, CodingKey, CaseIterable { case name, directory = "dir", session }
+}
+extension Project {
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        directory = try c.decode(String.self, forKey: .directory)
+        session = try c.decodeIfPresent(String.self, forKey: .session)
+        unknown = try UnknownKeys(from: decoder, besides: CodingKeys.self)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(name, forKey: .name)
+        try c.encode(directory, forKey: .directory)
+        try c.encodeIfPresent(session, forKey: .session)
+        try unknown.encodeKeys(to: encoder)
+    }
 }
 public enum Provider: String, Codable, Sendable { case systemd, launchd, docker, compose }
 public struct Service: Codable, Sendable, Identifiable {
@@ -85,6 +103,38 @@ public struct Service: Codable, Sendable, Identifiable {
     public var logFiles: [String]?
     public var userUnit: Bool?
     public var sudo: Bool?
+    public var unknown: UnknownKeys = [:]
+    enum CodingKeys: String, CodingKey, CaseIterable { case name, provider, target, directory, files, environmentFile, plist, logFiles, userUnit, sudo }
+}
+extension Service {
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        provider = try c.decode(Provider.self, forKey: .provider)
+        target = try c.decode(String.self, forKey: .target)
+        directory = try c.decodeIfPresent(String.self, forKey: .directory)
+        files = try c.decodeIfPresent([String].self, forKey: .files)
+        environmentFile = try c.decodeIfPresent(String.self, forKey: .environmentFile)
+        plist = try c.decodeIfPresent(String.self, forKey: .plist)
+        logFiles = try c.decodeIfPresent([String].self, forKey: .logFiles)
+        userUnit = try c.decodeIfPresent(Bool.self, forKey: .userUnit)
+        sudo = try c.decodeIfPresent(Bool.self, forKey: .sudo)
+        unknown = try UnknownKeys(from: decoder, besides: CodingKeys.self, retired: ["project", "tool"])
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(name, forKey: .name)
+        try c.encode(provider, forKey: .provider)
+        try c.encode(target, forKey: .target)
+        try c.encodeIfPresent(directory, forKey: .directory)
+        try c.encodeIfPresent(files, forKey: .files)
+        try c.encodeIfPresent(environmentFile, forKey: .environmentFile)
+        try c.encodeIfPresent(plist, forKey: .plist)
+        try c.encodeIfPresent(logFiles, forKey: .logFiles)
+        try c.encodeIfPresent(userUnit, forKey: .userUnit)
+        try c.encodeIfPresent(sudo, forKey: .sudo)
+        try unknown.encodeKeys(to: encoder)
+    }
 }
 public struct Tool: Codable, Sendable, Identifiable {
     public var directory: String? = nil
@@ -94,12 +144,30 @@ public struct Tool: Codable, Sendable, Identifiable {
     public var arguments: [String]
     public var altArguments: [String]? = nil
     public var yoloArguments: [String]?
+    public var unknown: UnknownKeys = [:]
+    enum CodingKeys: String, CodingKey, CaseIterable { case directory, name, executable, arguments, altArguments, yoloArguments }
 }
-private struct ConfigurationKey: CodingKey {
-    let stringValue: String
-    var intValue: Int? { nil }
-    init?(stringValue: String) { self.stringValue = stringValue }
-    init?(intValue: Int) { return nil }
+extension Tool {
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        directory = try c.decodeIfPresent(String.self, forKey: .directory)
+        name = try c.decode(String.self, forKey: .name)
+        executable = try c.decode(String.self, forKey: .executable)
+        arguments = try c.decode([String].self, forKey: .arguments)
+        altArguments = try c.decodeIfPresent([String].self, forKey: .altArguments)
+        yoloArguments = try c.decodeIfPresent([String].self, forKey: .yoloArguments)
+        unknown = try UnknownKeys(from: decoder, besides: CodingKeys.self)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(directory, forKey: .directory)
+        try c.encode(name, forKey: .name)
+        try c.encode(executable, forKey: .executable)
+        try c.encode(arguments, forKey: .arguments)
+        try c.encodeIfPresent(altArguments, forKey: .altArguments)
+        try c.encodeIfPresent(yoloArguments, forKey: .yoloArguments)
+        try unknown.encodeKeys(to: encoder)
+    }
 }
 public struct TTYButton: Codable, Sendable {
     public var key: String
@@ -118,19 +186,24 @@ public struct Configuration: Codable, Sendable {
     public var tools: [Tool] = []
     public var paths: [String] = []
     public var hosts: [Host] = []
+    public var unknown: UnknownKeys = [:]
     public init() {}
     enum CodingKeys: String, CodingKey, CaseIterable { case version, tools, paths, hosts, ttyButtons }
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decode(Int.self, forKey: .version)
         guard version == 1 else { throw AEError("Unsupported configuration version; expected 1") }
-        let keys = Set(try decoder.container(keyedBy: ConfigurationKey.self).allKeys.map(\.stringValue))
-        let unknown = keys.subtracting(CodingKeys.allCases.map(\.rawValue)).subtracting(["plugins"])
-        guard unknown.isEmpty else { throw AEError("Unknown configuration keys: \(unknown.sorted().joined(separator: ", "))") }
+        unknown = try UnknownKeys(from: decoder, besides: CodingKeys.self, retired: ["plugins"])
         tools = try c.decodeIfPresent([Tool].self, forKey: .tools) ?? []
         paths = try c.decodeIfPresent([String].self, forKey: .paths) ?? []
         ttyButtons = try c.decodeIfPresent([TTYButton].self, forKey: .ttyButtons) ?? []
         hosts = try c.decode([Host].self, forKey: .hosts)
+    }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(version, forKey: .version); try c.encode(ttyButtons, forKey: .ttyButtons); try c.encode(tools, forKey: .tools)
+        try c.encode(paths, forKey: .paths); try c.encode(hosts, forKey: .hosts)
+        try unknown.encodeKeys(to: encoder)
     }
     public func host(_ id: String) throws -> Host {
         guard var host = hosts.first(where: { $0.id == id }) else { throw AEError("Unknown approved host: \(id)") }
@@ -306,6 +379,7 @@ public actor ConfigStore {
         else if FileManager.default.fileExists(atPath: url.path) { throw RevisionConflict("Expected revision required") }
         let previous = try? JSONDecoder().decode(Configuration.self, from: Data(contentsOf: url))
         let updated = try JSONDecoder().decode(Configuration.self, from: data)
+        try updated.rejectNewUnknownKeys(saved: previous)
         try atomicPrivateWrite(data, to: url)
         if let previous {
             let renames = previous.renamedHosts(to: updated)
@@ -323,7 +397,8 @@ public actor ConfigStore {
         guard let content = String(data: data, encoding: .utf8) else { throw AEError("Configuration must be UTF-8 text") }
         return ConfigDocument(content: content, revision: revision(data))
     }
-    public static func validateDocument(_ content: String) throws -> Configuration {
+    /// Unknown keys are refused unless the saved configuration already has them.
+    public static func validateDocument(_ content: String, saved: Configuration? = nil) throws -> Configuration {
         guard content.utf8.count <= 1_048_576 else { throw AEError("Configuration is too large") }
         let config: Configuration
         do { config = try JSONDecoder().decode(Configuration.self, from: Data(content.utf8)) }
@@ -334,10 +409,10 @@ public actor ConfigStore {
             @unknown default: throw AEError("Invalid configuration JSON")
             }
         }
-        try config.validate(); return config
+        try config.rejectNewUnknownKeys(saved: saved); try config.validate(); return config
     }
     public func writeDocument(_ document: ConfigDocument) throws {
-        _ = try Self.validateDocument(document.content)
+        _ = try Self.validateDocument(document.content, saved: try? read().config)
         try commit(Data(document.content.utf8), expected: document.revision)
     }
     private static let sectionKeys = Set(["hosts", "shells", "projects", "services", "tools"])

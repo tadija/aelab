@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { nameID, renameToolReferences, type EntityKind, type Snapshot, type Config, type Host, type Project, type Service, type Tool } from './model';
+  import { unknownFields } from './configFields';
   import HostForm from './HostForm.svelte';
   import ProjectForm from './ProjectForm.svelte';
   import ServiceForm from './ServiceForm.svelte';
@@ -11,7 +12,7 @@
   async function commit(item: Definition) {
     const config = structuredClone($state.snapshot(snapshot.config));
     const rows: Definition[] = kind === 'hosts' ? config.hosts : kind === 'tools' ? config[kind] : config.hosts.find(h => h.id === host)![kind];
-    item.id = nameID(item.name);
+    item = { ...(seed ? unknownFields(kind, $state.snapshot(seed)) : {}), ...item, id: nameID(item.name) };
     if ((!/^[a-z0-9.][a-z0-9.-]{0,63}$/.test(item.id) || !/[a-z0-9]/.test(item.id))) throw new Error('Use a name with letters or numbers and at most 64 URL characters.');
     if (rows.some(row => row.id === item.id && row.id !== seed?.id)) throw new Error('Another name already uses this URL. Choose a different name.');
     if (kind === 'projects') await prepareProject(item as Project);

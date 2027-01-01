@@ -12,7 +12,7 @@ from fixtures import ROOT, free_port, create_admin, browser_environment, stop_pr
 with tempfile.TemporaryDirectory(prefix='aelab-base-', dir='/tmp') as folder:
     home = Path(folder); (home/'config').mkdir(); (home/'state').mkdir()
     config = dict(version=1, hosts=[
-        dict(name='Local', transport='local', projects=[dict(name='Work', dir=folder)], services=[], tools=[]),
+        dict(name='Local', transport='local', projects=[dict(name='Work', dir=folder, fromNewerVersion=dict(kept=True))], services=[], tools=[]),
         dict(name='Other', transport='local', projects=[], services=[], tools=[]),
     ])
     (home/'config/aelab.json').write_text(json.dumps(config))

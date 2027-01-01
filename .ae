@@ -71,7 +71,7 @@ case "${1:-}" in
       # No dashboard or Node needed on a daemon-only host.
       (cd "$root" && swift build -c "$build_configuration" --product aelab)
     else
-      (cd "$root" && python3 Scripts/generate-api.py && swift build -c "$build_configuration" && if [ "$clean" = true ]; then python3 Scripts/build-frontend.py --configuration "$build_configuration" --clean; else python3 Scripts/build-frontend.py --configuration "$build_configuration"; fi)
+      (cd "$root" && python3 Scripts/build-frontend.py --check && python3 Scripts/generate-api.py && swift build -c "$build_configuration" && if [ "$clean" = true ]; then python3 Scripts/build-frontend.py --configuration "$build_configuration" --clean; else python3 Scripts/build-frontend.py --configuration "$build_configuration"; fi)
     fi
     if [ "$operation" = server ] || [ "$operation" = dev ]; then export AELAB_PUBLIC="${AELAB_PUBLIC:-$root/Frontend/dist}"; fi
     # Remove the wrapper-only build flag, retaining caller-relative paths and flag arguments.

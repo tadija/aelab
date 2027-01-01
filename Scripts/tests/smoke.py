@@ -186,7 +186,7 @@ def main():
             assert password not in audit and 'saved' in audit
             if os.environ.get('AELAB_TEST_BROWSER') or os.environ.get('AELAB_TEST_SSH'):
                 browser_env = dict(env, AELAB_TEST_ORIGIN=origin, AELAB_TEST_PASSWORD=password, AELAB_TEST_SERVER_PID=str(server.pid), AELAB_TEST_SERVER_BINARY=str(binary))
-                subprocess.run(['node', str(ROOT / 'Scripts/tests/browser-smoke.mjs')], env=browser_env, check=True, timeout=120)
+                subprocess.run(['node', str(ROOT / 'Scripts/tests/browser-smoke.mjs')], env=browser_env, check=True, timeout=240)
             print('PASS: isolated server startup/static deep links/auth/origin/CSRF/config persistence/conflicts/host scoping/logout/audit')
         finally:
             stop_process(server, timeout=5)

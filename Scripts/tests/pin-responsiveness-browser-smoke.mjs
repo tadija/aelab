@@ -5,6 +5,8 @@ const browser = await chromium.launch({ headless: true, ...(process.env.AELAB_TE
 try {
   const context = await browser.newContext(), page = await context.newPage(), errors = [];
   page.on('pageerror', error => errors.push(error.message));
+  // Connected unpinned shells stay listed as open, without a pin number.
+  const pinned = page.locator('.pinned-row:has(.pin-number)'), open = page.locator('.pinned-row:not(:has(.pin-number))');
   let holdStatus = false, statusBlocked = false, releaseStatus;
   const statusGate = new Promise(resolve => releaseStatus = resolve);
   const result = { status: 0, output: '', error: '', truncated: false };
@@ -32,9 +34,9 @@ try {
   await input.focus(); await input.pressSequentially("printf 'PIN_READY\\n'"); await input.press('Enter');
   await expect(shell.locator('.xterm-rows > div').filter({ hasText: /^PIN_READY\s*$/ }).last()).toBeVisible();
   await shell.getByRole('button', { name: 'Pin terminal session', exact: true }).click();
-  await expect(page.locator('.pinned-row')).toHaveCount(1, { timeout: 1000 });
+  await expect(pinned).toHaveCount(1, { timeout: 1000 });
   const pin = (await (await context.request.get(origin + base + '/api/hosts/local/terminals')).json())[0];
-  await expect(page.locator('.pinned-row .row-title')).toHaveText(`shell@${pin.cwd.split('/').filter(Boolean).at(-1) || (pin.cwd === '/' ? '/' : 'Local')}`);
+  await expect(pinned.locator('.row-title')).toHaveText(`shell@${pin.cwd.split('/').filter(Boolean).at(-1) || (pin.cwd === '/' ? '/' : 'Local')}`);
   await expect(refresh).toBeDisabled(); // Pin updates must not wait for the blocked host probe.
   await expect(shell.getByRole('button', { name: 'Unpin terminal session', exact: true })).toBeVisible();
 
@@ -46,21 +48,23 @@ try {
   await expect(reopened.locator('.terminal-status')).toHaveAttribute('data-status', 'connected', { timeout: 2000 });
   await reopened.close();
   await shell.getByRole('button', { name: 'Unpin terminal session', exact: true }).click();
-  await expect(page.locator('.pinned-row')).toHaveCount(0, { timeout: 1000 });
+  await expect(pinned).toHaveCount(0, { timeout: 1000 });
+  await expect(open).toHaveCount(1);
   await shell.getByRole('button', { name: 'Pin terminal session', exact: true }).click();
-  await expect(page.locator('.pinned-row')).toHaveCount(1, { timeout: 1000 });
+  await expect(pinned).toHaveCount(1, { timeout: 1000 });
   await input.focus(); await input.pressSequentially('exit'); await input.press('Enter');
-  await expect(page.locator('.pinned-row')).toHaveCount(0, { timeout: 1000 });
+  await expect(pinned).toHaveCount(0, { timeout: 1000 });
+  await expect(open).toHaveCount(0);
   const fallback = await context.newPage();
   await fallback.addInitScript(() => Object.defineProperty(window, 'BroadcastChannel', { value: undefined }));
   await fallback.goto(origin + base + '/hosts/local/tty/');
   await expect(fallback.locator('.terminal-status')).toHaveAttribute('data-status', 'connected');
   await page.bringToFront();
   await fallback.getByRole('button', { name: 'Pin terminal session', exact: true }).click();
-  await expect(page.locator('.pinned-row')).toHaveCount(1, { timeout: 3000 });
-  await expect(page.locator('.pinned-row .pin-number')).toHaveText('1');
+  await expect(pinned).toHaveCount(1, { timeout: 3000 });
+  await expect(pinned.locator('.pin-number')).toHaveText('1');
   await fallback.getByRole('button', { name: 'Unpin terminal session', exact: true }).click();
-  await expect(page.locator('.pinned-row')).toHaveCount(0, { timeout: 3000 });
+  await expect(pinned).toHaveCount(0, { timeout: 3000 });
   await fallback.close();
   releaseStatus();
   expect(errors).toEqual([]);

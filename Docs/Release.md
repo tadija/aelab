@@ -43,6 +43,8 @@ README.md
 LICENSE
 ```
 
+Publishing also adds `aelab-VERSION-dashboard.tar.gz`, the `public` directory taken from the Linux archive, with its checksum. Source builds without npm download it.
+
 macOS builds target Sonoma (14) or newer. They use the system Swift runtime and
 bundle any required Swift compatibility libraries beside the executable (including
 `libswiftCompatibilitySpan.dylib` with current toolchains). Packaging rewrites

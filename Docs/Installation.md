@@ -42,7 +42,7 @@ apply. See [release packaging](Release.md) for archive contents and verification
 
 ## Build from source
 
-Bring Swift 6.4, Node 26+, Python 3 and Git:
+Bring Swift 6.4, Python 3 and Git, plus Node 26+ with npm if you change the dashboard:
 
 ```sh
 git clone https://github.com/tadija/aelab.git
@@ -55,6 +55,8 @@ cd aelab
 For faster local development alongside a running instance, use `./.ae dev`. It defaults to a `debug` build, port `2109` (or `AELAB_PORT`), cookie name `aelab_dev` (via `AELAB_COOKIE_NAME`, so dev and prod sessions on `localhost` stay separate), and `./.dev-home` (copying `~/.aelab/config/aelab.json` and daemon pairings from `~/.aelab/state/daemons` on first run if present, while keeping dev admin credentials and state separate). Pass `--home PATH` or `--port PORT` to override. When running Vite directly (`npm run dev --prefix Frontend`), `AELAB_PORT` sets the backend proxy target (defaulting to `2108`).
 
 `./.ae install` installs one `aelab` executable and the dashboard. Both macOS and Linux use `~/.local/bin` and `$XDG_DATA_HOME/aelab`, defaulting to `~/.local/share/aelab`. Only absolute XDG paths are honored. `--prefix PATH` overrides these with `PATH/bin` and `PATH/share/aelab`. Add the command directory to PATH, then use `aelab server`. Source-installed operation needs no checkout or build tools. Linux source builds still need the Swift runtime libraries. Updates require rebuilding and reinstalling. Installation always uses release builds and never edits shell files, enables services or elevates privileges.
+
+Without npm, aelab downloads the finished dashboard of the release in `VERSION` and verifies its checksum. This needs that release’s Git tag and unchanged `Frontend` sources, so check out a release (for example `git checkout 0.2.3`); between releases, a changed dashboard needs npm. aelab checks this before building.
 
 Builds are incremental by default. Frontend dependency and output caches live under `Frontend/node_modules/.cache/aelab`; unchanged assets are checked before reuse, and matching installations keep their active release. Changing dependency inputs or the Node/npm toolchain reinstalls dependencies; changing frontend inputs, build mode or Vite environment rebuilds assets. Generated API source keeps its timestamp when unchanged so Swift can reuse its build cache.
 

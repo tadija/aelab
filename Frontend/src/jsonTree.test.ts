@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { addItem, itemName, moveItem, parseTree, removeItem, setValue, type JsonNode, type JsonPath } from './jsonTree';
-import { fieldAt, fieldsAt, newEntry } from './configFields';
+import { fieldAt, fieldsAt, newEntry, unknownFields } from './configFields';
 const source = `{
   "version" : 1,
   "hosts": [
@@ -54,4 +54,9 @@ it('offers known fields, choices and new entries by location', () => {
   expect(newEntry(['tools'], root, at(source, ['tools']))).toEqual({ name: '', executable: '', arguments: [] });
   expect(newEntry(['hosts', 1, 'tools'], root, at(source, ['hosts', 1, 'tools']))).toBe('codex');
   expect(newEntry(['hosts', 0, 'tools'], root, at(source, ['hosts', 0, 'tools']))).toBeUndefined();
+});
+
+it('finds only the keys a form does not know', () => {
+  expect(unknownFields('hosts', { id: 'a', name: 'a', transport: 'local', font: 'Mono', projects: [], services: [], tools: [], later: 1 })).toEqual({ later: 1 });
+  expect(unknownFields('projects', { id: 'p', name: 'p', dir: '/p', session: 's' })).toEqual({});
 });

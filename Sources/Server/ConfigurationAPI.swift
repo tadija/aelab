@@ -51,7 +51,7 @@ struct ConfigurationAPI: Sendable {
             await handle(request, mutation: true) {
                 struct Draft: Decodable { let content: String }
                 let draft = try await decode(Draft.self, request)
-                _ = try ConfigStore.validateDocument(draft.content)
+                _ = try ConfigStore.validateDocument(draft.content, saved: try? await store.read().config)
                 return try json(["valid": true])
             }
         }

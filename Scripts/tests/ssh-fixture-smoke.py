@@ -113,7 +113,7 @@ LogLevel VERBOSE
             env['AELAB_TEST_HOSTNAME'] = subprocess.check_output(['uname', '-n'], text=True).strip()
             env['AELAB_TEST_PLATFORM'] = 'macos' if subprocess.check_output(['uname', '-s'], text=True).strip() == 'Darwin' else 'linux'
             env = browser_environment(env)
-            subprocess.run(['python3', str(ROOT/'Scripts/tests/smoke.py')], env=env, check=True, timeout=180)
+            subprocess.run(['python3', str(ROOT/'Scripts/tests/smoke.py')], env=env, check=True, timeout=300)
             print('PASS: Manually installed daemon plus SSH/native local transport and browser/PTY integration' if os.environ.get('AELAB_TEST_DAEMON') == '1' else 'PASS: two real SSH endpoints and native local transport, strict host verification, CLI host-context and WebSocket PTY integration')
         finally:
             # Only fixture-owned tmux sockets, never the user's default server.

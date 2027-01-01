@@ -9,3 +9,5 @@ Shared `paths` prepend literal absolute directories to PATH on every host. A new
 Hosts select `local`, `ssh` or `daemon` explicitly. Daemon pairing adds a `daemon` connection UUID; private endpoint/certificate/token material stays in `state/daemons`, outside the main file. Use `aelab pair` as described in [Daemon hosts](../Daemon.md).
 
 Keep keys, passwords and environment secrets out of configuration and version control. See [Installation](../Installation.md) for runtime settings.
+
+Keys this version does not know are kept when you save, so a file edited by a newer version still loads after going back to 0.2.3 or later. `aelab config validate` lists them. Adding a new unknown key in an editor is refused, since it is probably a typo.

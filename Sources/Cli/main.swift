@@ -102,10 +102,12 @@ import Darwin
             try require(1)
             switch args[0] {
             case "show": try printJSON(await store.read())
-            case "validate": _ = try await store.read(); print("Configuration valid")
+            case "validate":
+                let config = try await store.read().config; print("Configuration valid")
+                if let notice = config.unknownKeysNotice { print(notice) }
             case "apply":
                 try require(2); let snapshot = try await store.readDocument()
-                let config = try ConfigStore.validateDocument(String(contentsOfFile: args[1], encoding: .utf8))
+                let config = try ConfigStore.validateDocument(String(contentsOfFile: args[1], encoding: .utf8), saved: try? await store.read().config)
                 try await store.audit("config", host: "central", target: "aelab.json", outcome: "requested", initiator: "local-cli")
                 try await store.write(config, expected: snapshot.revision)
                 try await store.audit("config", host: "central", target: "aelab.json", outcome: "saved", initiator: "local-cli"); print("Configuration saved")

@@ -23,6 +23,10 @@ export function fieldAt(path: JsonPath, root: JsonNode): Field | undefined {
   if (isToolSelection(path) && path.length === 4) return { initial: '', options: toolIDs(root) };
   return typeof path.at(-1) === 'string' ? fieldsAt(path.slice(0, -1))[path.at(-1) as string] : undefined;
 }
+/** Keys a form does not know, perhaps from a newer version, so saving the form keeps them. */
+export function unknownFields(kind: 'hosts' | 'projects' | 'services' | 'tools', item: object): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'id' && !(key in fields[kind])));
+}
 export function toolIDs(root: JsonNode): string[] {
   const tools = root.items.find(item => item.key === 'tools')?.node.items ?? [];
   return tools.map(item => nameID(String(item.node.items.find(child => child.key === 'name')?.node.value ?? ''))).filter(Boolean);

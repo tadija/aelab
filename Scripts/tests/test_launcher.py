@@ -1,9 +1,11 @@
 """Validate repository delegation without compiling, opening ports or touching services."""
+import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import unittest
 
@@ -113,6 +115,43 @@ class RepositoryLauncherTests(unittest.TestCase):
         del self.env['FAIL_NPM_STEP']
         before = self.commands(); self.launch('install')
         self.assertEqual(self.commands()[len(before):], ['swift|build -c release', 'npm|ci --include=dev --prefix Frontend', 'npm|run build --prefix Frontend'])
+
+    def test_without_npm_only_the_matching_released_dashboard_is_used(self):
+        def git(*arguments):
+            subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', *arguments],
+                           cwd=self.repo, check=True, capture_output=True)
+        def install():
+            return subprocess.run([str(self.repo/'.ae'), 'install'], cwd=self.root, env=self.env, text=True, capture_output=True, timeout=10)
+        version = (ROOT/'VERSION').read_text().strip()
+        # Keep every other command, but no npm at all.
+        commands = self.root/'commands'; (commands/'npm').unlink()
+        for name in ['sh', 'env', 'python3', 'git', 'cat', 'dirname', 'cut', 'mkdir', 'chmod', 'cp', 'sed', 'tr', 'head', 'node', 'grep', 'basename']:
+            if shutil.which(name): (commands/name).symlink_to(shutil.which(name))
+        self.env['PATH'] = str(commands)
+        releases = self.root/'releases'; target = releases/version; target.mkdir(parents=True)
+        self.env['AELAB_RELEASES_URL'] = releases.as_uri()
+        public = self.root/'public'; public.mkdir(); (public/'index.html').write_text('released dashboard')
+        archive = target/f'aelab-{version}-dashboard.tar.gz'
+        with tarfile.open(archive, 'w:gz') as file: file.add(public, 'public')
+        checksum = archive.with_name(archive.name+'.sha256'); checksum.write_text('0'*64+'  '+archive.name)
+        dashboard = self.repo/'Frontend/dist/index.html'
+
+        git('init', '--quiet'); (self.repo/'.gitignore').write_text('dist\n.build\n.swiftpm\n'); git('add', '-A'); git('commit', '--quiet', '-m', 'fixture')
+        result = install(); self.assertNotEqual(result.returncode, 0); self.assertIn('git fetch --tags', result.stderr)
+        git('tag', version)
+        result = install(); self.assertNotEqual(result.returncode, 0); self.assertIn('Checksum mismatch', result.stderr); self.assertFalse(dashboard.exists())
+        checksum.write_text(hashlib.sha256(archive.read_bytes()).hexdigest()+'  '+archive.name)
+        result = install(); self.assertEqual(result.returncode, 0, result.stderr); self.assertEqual(dashboard.read_text(), 'released dashboard')
+        archive.unlink()
+        result = install(); self.assertEqual(result.returncode, 0, result.stderr); self.assertIn('reusing the dashboard', result.stdout)
+        dashboard.write_text('modified')
+        result = install(); self.assertNotEqual(result.returncode, 0); self.assertIn('Cannot download', result.stderr)
+        before = self.commands()
+        for change in [lambda: (self.repo/'Frontend/src/new.ts').write_text(''), lambda: (self.repo/'Frontend/src/example.ts').write_text('changed')]:
+            change(); result = install()
+            self.assertNotEqual(result.returncode, 0); self.assertIn('has changed since release', result.stderr)
+            self.assertEqual(self.commands(), before, 'Report this before building')
+            (self.repo/'Frontend/src/new.ts').unlink(missing_ok=True)
 
     def test_version_needs_no_build_or_compiled_cli(self):
         shutil.rmtree(self.repo/'.build')

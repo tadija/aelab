@@ -109,6 +109,13 @@ jobs:
             sha256sum -c "$asset.sha256"
           done
           test "$(find . -name '*.tar.gz' | wc -l)" -eq 4
+          # The same dashboard on its own, for source builds without npm.
+          dashboard="aelab-$TAG-dashboard.tar.gz"
+          mkdir ../dashboard
+          tar -xzf "aelab-$TAG-linux-x86_64.tar.gz" -C ../dashboard ./public
+          test -s ../dashboard/public/index.html
+          tar -czf "$dashboard" -C ../dashboard public
+          sha256sum "$dashboard" > "$dashboard.sha256"
           cat ./*.sha256 | sort -k2 > SHA256SUMS
           if gh release view "$TAG" --json isDraft > release.json; then
             jq -e '.isDraft == true' release.json

@@ -49,7 +49,7 @@ for supported platforms, native downloads, runtime requirements and service setu
 
 ## Build from source
 
-Bring Swift 6.4, Node 26+, Python 3 and Git:
+Bring Swift 6.4, Python 3 and Git, plus Node 26+ with npm if you change the dashboard:
 
 ```sh
 git clone https://github.com/tadija/aelab.git

@@ -715,7 +715,9 @@ try {
       await input.pressSequentially('exit'); await input.press('Enter');
 
       // Resize is a real PTY operation; Ctrl+C must remain an interrupt without selection.
-      await tty.locator('.xterm-screen').click(); await input.focus(); await input.pressSequentially('sleep 30'); await input.press('Enter');
+      await tty.locator('.xterm-screen').click(); await input.focus(); await input.pressSequentially("printf 'SLEEP_%s\\n' READY; sleep 30"); await input.press('Enter');
+      // Interrupt the program, not the shell while it is still reading the command.
+      await tty.locator('.xterm-rows > div').filter({ hasText: /^\s*SLEEP_READY\s*$/ }).last().waitFor({ timeout: 8000 });
       await input.press('Control+c');
       await input.pressSequentially("printf 'INTERRUPT_OK\\n'"); await input.press('Enter');
       try { await tty.locator('.xterm-rows > div').filter({ hasText: /^\s*INTERRUPT_OK\s*$/ }).last().waitFor({ timeout: 8000 }); }

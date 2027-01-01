@@ -34,6 +34,8 @@ try {
   expect((await projects())[1]).toMatchObject({ name: 'Renamed', session: 'my-site-example' });
   await edit('Renamed'); await tmux.click(); await save(); expect((await projects())[1]).not.toHaveProperty('session');
   await edit('Work'); await expect(tmux).toHaveAttribute('aria-pressed', 'false'); await save(); expect((await projects())[0]).not.toHaveProperty('session');
+  // The fixture's extra key stands for a setting from a newer version.
+  expect((await projects())[0]).toMatchObject({ name: 'Work', fromNewerVersion: { kept: true } });
   expect(errors).toEqual([]);
   console.log('PASS: project tmux toggle, derived and kept session names, and turning it off');
 } finally { await browser.close(); }

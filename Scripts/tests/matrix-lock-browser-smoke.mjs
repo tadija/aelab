@@ -26,6 +26,7 @@ try {
   await checkScreensaver(page);
   const opened = page.waitForEvent('popup'); await page.getByRole('link', { name: 'Work', exact: true }).click();
   const pinned = await opened;
+  await pinned.getByRole('button', { name: 'Pin terminal session', exact: true }).click();
   await expect(pinned.getByRole('button', { name: 'Unpin terminal session', exact: true })).toBeVisible();
   const ordinary = await context.newPage(); let socketCount = 0;
   ordinary.on('websocket', () => socketCount++);
